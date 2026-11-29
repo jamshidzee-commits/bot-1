@@ -338,6 +338,26 @@ def handle_contact(s, msg):
     uid, text = str(msg["from"]["id"]), msg.get("text") or ""
     c = s.setdefault("contact", {})
     cmap = c.setdefault("map", {})
+    if uid == str(ADMIN_ID) and text.split("@")[0].lower().startswith("/post"):
+        # /post <YouTube havola> [izoh] — havolani kanalga katta ko'rinishda (▶ tugmasi bilan) joylaydi
+        parts = text.split(None, 2)
+        m_ = re.search(r"(?:youtu\.be/|youtube\.com/(?:watch\?v=|shorts/|live/))([\w-]{11})", parts[1]) if len(parts) > 1 else None
+        if not m_:
+            tg("sendMessage", chat_id=ADMIN_ID, text="Формат: /post https://youtu.be/XXXXXXXXXXX [подпись]")
+            return
+        url = "https://www.youtube.com/watch?v=" + m_.group(1)
+        cap = parts[2].strip() if len(parts) > 2 else ""
+        if not cap:
+            try:
+                cap = requests.get("https://www.youtube.com/oembed", params={"url": url, "format": "json"}, timeout=20).json().get("title", "")
+            except Exception:
+                cap = ""
+        t = (f"🎬 <b>{html.escape(cap)}</b>\n\n" if cap else "") + _channel_footer()
+        r = send_news(CHANNEL_ID, t, url)
+        if r.get("ok") and GROUP_ID:
+            send_news(GROUP_ID, t, url)
+        tg("sendMessage", chat_id=ADMIN_ID, text="✅ Опубликовано в канале" if r.get("ok") else "❌ Не удалось опубликовать (проверьте права бота)")
+        return
     if uid == str(ADMIN_ID) and text.split("@")[0].lower().startswith("/video"):
         parts = text.split()
         kind = parts[1].lower() if len(parts) > 1 else "skills"
