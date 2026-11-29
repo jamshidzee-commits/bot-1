@@ -27,6 +27,11 @@ SLOTS = [
 BLOCK = ("bet", "1xbet", "casino", "promo code", "promocode", "18+", "nsfw", "sex", "gambling", "stavka", "ставк", "казино", "fifa 2",
          "efootball", "pes ", "gameplay")
 MAX_TRIES = 12
+# Sarlavha tekshiruvi: tur bilan mos kelmaydigan videolar (masalan, "Kun goli"ga skil) o'tkazib yuboriladi
+SKILL_W = re.compile(r"skill|dribbl|nutmeg|feint|finta|финт|трюк|trick|flick|rainbow|сомбреро")
+MUST = {"goals": re.compile(r"\bgoals?\b|\bgol(es|i|lar)?\b|голы?\b|гол\b|golazo|screamer"),
+        "skills": SKILL_W}
+NOT = {"goals": SKILL_W, "memes": re.compile(r"goal|skill|highlights")}
 
 def load():
     try:
@@ -78,6 +83,11 @@ def pick(kind, queries, days, min_views, max_sec, s):
         title = sn.get("title", "")
         blob = (title + " " + sn.get("channelTitle", "")).lower()
         if vid in s["posted"] or any(b in blob for b in BLOCK):
+            continue
+        tl = title.lower()
+        if kind in MUST and not MUST[kind].search(tl):
+            continue
+        if kind in NOT and NOT[kind].search(tl):
             continue
         if not item.get("status", {}).get("embeddable", False) or item.get("status", {}).get("madeForKids"):
             continue
