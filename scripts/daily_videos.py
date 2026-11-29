@@ -91,6 +91,9 @@ def pick(kind, queries, days, min_views, max_sec, s):
             continue
         if not item.get("status", {}).get("embeddable", False) or item.get("status", {}).get("madeForKids"):
             continue
+        rr = item.get("contentDetails", {}).get("regionRestriction") or {}
+        if "UZ" in rr.get("blocked", []) or ("allowed" in rr and "UZ" not in rr["allowed"]):
+            continue  # O'zbekistonda ko'rib bo'lmaydi
         if seconds(item["contentDetails"].get("duration")) > max_sec:
             continue
         if int(item.get("statistics", {}).get("viewCount", 0)) < min_views:

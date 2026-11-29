@@ -260,6 +260,30 @@ def ru_title_match(title, m):
     return ((_ru_team_ok(a, m["home"]) and _ru_team_ok(b, m["away"])) or
             (_ru_team_ok(a, m["away"]) and _ru_team_ok(b, m["home"])))
 
+_play = {}
+def playable(vid, country="UZ"):
+    """Ролик должен реально играть у зрителей: можно встраивать и не заблокирован в Узбекистане
+    (иначе в Telegram кнопка ▶ есть, а видео пишет «владелец запретил просмотр в вашей стране»)."""
+    if vid in _play:
+        return _play[vid]
+    ok = True
+    try:
+        r = requests.get("https://www.googleapis.com/youtube/v3/videos", timeout=30,
+                         params={"key": YT_KEY, "part": "status,contentDetails", "id": vid}).json()
+        it = (r.get("items") or [None])[0]
+        if it is not None:
+            if not it.get("status", {}).get("embeddable", True) or it.get("status", {}).get("privacyStatus") not in (None, "public"):
+                ok = False
+            rr = it.get("contentDetails", {}).get("regionRestriction") or {}
+            if country in rr.get("blocked", []) or ("allowed" in rr and country not in rr["allowed"]):
+                ok = False
+        if not ok:
+            print("VIDEO NOT PLAYABLE in", country, vid)
+    except Exception as e:
+        print("PLAYABLE CHECK xato:", e)
+    _play[vid] = ok
+    return ok
+
 def find_video(m, s):
     """Ищет обзор только на официальных каналах: в названии обе команды (с учётом сокращений),
     ролик опубликован после конца матча, это не превью/пресс-конференция."""
@@ -275,11 +299,15 @@ def find_video(m, s):
             if when < after or any(w in t for w in SKIP_WORDS):
                 continue
             if ru_title_match(title, m):
-                return f"https://www.youtube.com/watch?v={vid}"
+                if playable(vid):
+                    return f"https://www.youtube.com/watch?v={vid}"
+                continue
             if not ("highlight" in t or re.search(r"\d\s*[-–:]\s*\d", t)):
                 continue
             if any(k in t for k in hk) and any(k in t for k in ak):
-                return f"https://www.youtube.com/watch?v={vid}"
+                if playable(vid):
+                    return f"https://www.youtube.com/watch?v={vid}"
+                continue
     # Diagnostika: topilmasa, kanaldagi so'nggi sarlavhalarni holatga yozamiz (nima uchun mos kelmaganini ko'rish uchun)
     try:
         recent = []
