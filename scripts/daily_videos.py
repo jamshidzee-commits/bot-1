@@ -22,11 +22,25 @@ SLOTS = [
         "best goals of the week football", "most beautiful goals football", "top goals this week",
         "amazing goals compilation football"], 10, 30000, 300),
     ("memes", "20:30", "😂 Futbol memlari", [
-        "football memes", "funny football moments", "futbol memlari", "футбольные приколы", "football funny fails"], 30, 10000, 60),
+        "football memes", "funny football moments", "futbol memlari", "футбольные приколы", "football funny fails"], 30, 10000, 240),
 ]
 BLOCK = ("bet", "1xbet", "casino", "promo code", "promocode", "18+", "nsfw", "sex", "gambling", "stavka", "ставк", "казино", "fifa 2",
          "efootball", "pes ", "gameplay")
 MAX_TRIES = 12
+MIN_SEC = 61  # Shorts (vertikal, kichik ko'rinadi) olinmaydi — faqat oddiy gorizontal videolar
+
+
+def is_short(vid, sn):
+    """YouTube Shorts ekanligini aniqlaydi: #shorts belgisi yoki /shorts/ manzili oddiy videoga yo'naltirilmasa."""
+    blob = ((sn.get("title") or "") + " " + (sn.get("description") or "")).lower()
+    if "#shorts" in blob or "#short " in blob or "#ytshorts" in blob:
+        return True
+    try:
+        r = requests.head(f"https://www.youtube.com/shorts/{vid}", allow_redirects=False, timeout=15)
+        return r.status_code == 200
+    except Exception as e:
+        print("SHORTS tekshiruvi xato:", vid, e)
+        return False
 # Sarlavha tekshiruvi: tur bilan mos kelmaydigan videolar (masalan, "Kun goli"ga skil) o'tkazib yuboriladi
 SKILL_W = re.compile(r"skill|dribbl|nutmeg|feint|finta|финт|трюк|trick|flick|rainbow|сомбреро")
 MUST = {"goals": re.compile(r"\bgoals?\b|\bgol(es|i|lar)?\b|голы?\b|гол\b|golazo|screamer"),
@@ -94,7 +108,10 @@ def pick(kind, queries, days, min_views, max_sec, s):
         rr = item.get("contentDetails", {}).get("regionRestriction") or {}
         if "UZ" in rr.get("blocked", []) or ("allowed" in rr and "UZ" not in rr["allowed"]):
             continue  # O'zbekistonda ko'rib bo'lmaydi
-        if seconds(item["contentDetails"].get("duration")) > max_sec:
+        dur = seconds(item["contentDetails"].get("duration"))
+        if dur > max_sec or dur < MIN_SEC:
+            continue
+        if is_short(vid, sn):
             continue
         if int(item.get("statistics", {}).get("viewCount", 0)) < min_views:
             continue
