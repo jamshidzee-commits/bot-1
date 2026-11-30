@@ -19,7 +19,20 @@ GROUP_AFTER_HOURS = 30
 TABLE_SCHEDULE = {"uefa.champions": {3}, "uefa.europa": {4}, "uefa.europa.conf": {4},
                   "eng.1": {0}, "esp.1": {0}, "ita.1": {0}, "ger.1": {0}, "fra.1": {0}}
 TABLE_FROM_HOUR = 9
+TABLE_SCHEDULE["uzb.1"] = {0}   # O'zbekiston Superligasi — ESPN'da yo'q, Sofascore'dan olinadi
 TABLE_LEAGUES = list(TABLE_SCHEDULE)
+TITLES = dict(LEAGUES)
+TITLES["uzb.1"] = "O'ZBEKISTON — SUPERLIGA"
+_league_title = league_title
+
+
+def league_title(label):
+    return _league_title(label).replace("O'Z", "O'z")
+SOFA = "https://api.sofascore.com/api/v1"
+SOFA_UZB = 772
+SOFA_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                              "Chrome/124.0 Safari/537.36", "Accept": "application/json",
+                "Referer": "https://www.sofascore.com/"}
 
 
 def table_hash(code, rows):
@@ -69,8 +82,38 @@ def round_key(code, now):
     return f"table-{code}-{last_done.strftime('%Y%m%d')}"
 
 
+def fetch_table_sofa(tid=SOFA_UZB):
+    """Sofascore'dan jadval (O'zbekiston Superligasi). Xato bo'lsa — bo'sh ro'yxat."""
+    try:
+        r = requests.get(f"{SOFA}/unique-tournament/{tid}/seasons", headers=SOFA_HEADERS, timeout=30)
+        r.raise_for_status()
+        season = r.json()["seasons"][0]["id"]
+        r = requests.get(f"{SOFA}/unique-tournament/{tid}/season/{season}/standings/total",
+                         headers=SOFA_HEADERS, timeout=30)
+        r.raise_for_status()
+        data = r.json()["standings"][0]["rows"]
+    except Exception as e:
+        print("SOFASCORE ERROR", tid, e)
+        return []
+    rows = []
+    for e in data:
+        try:
+            tm = e["team"]
+            rows.append({"rank": int(e["position"]), "name": tm.get("name", "?"),
+                         "logo": f"https://api.sofascore.app/api/v1/team/{tm['id']}/image",
+                         "p": int(e["matches"]), "w": int(e["wins"]), "d": int(e["draws"]), "l": int(e["losses"]),
+                         "gd": int(e["scoresFor"]) - int(e["scoresAgainst"]), "pts": int(e["points"]),
+                         "color": None, "zone": ""})
+        except (KeyError, TypeError, ValueError):
+            continue
+    rows.sort(key=lambda r: r["rank"] or 99)
+    return rows
+
+
 def fetch_table(code, team=None):
     """Liga jadvali. team berilsa — shu jamoa turgan guruh jadvali (guruh nomi bilan birga qaytadi)."""
+    if code == "uzb.1":
+        return fetch_table_sofa()
     group = ""
     try:
         r = requests.get(STANDINGS.format(code=code), timeout=30)
@@ -143,7 +186,7 @@ def make_table_image(code, rows, now, title_text=None, sub_text="TURNIR JADVALI"
     d.text((185, 55), "FUTBOL OLAMI", font=F(48, True), fill=(245, 250, 255, 255))
     d.text((188, 112), "Futbol haqida hammasi!", font=F(26), fill=(150, 215, 250, 255))
 
-    title, tf = fit_text(d, title_text or league_title(LEAGUES[code]), W - 110, 40, 26)
+    title, tf = fit_text(d, title_text or league_title(TITLES[code]), W - 110, 40, 26)
     d.text((55, 190), title, font=tf, fill=(255, 255, 255, 255))
     d.text((55, 250), sub_text, font=F(34, True), fill=accent + (255,))
     d.text((W - 55, 262), f"{now.strftime('%d.%m.%Y')} · {DAYS[now.weekday()]}", font=F(24),
@@ -194,7 +237,7 @@ def make_table_image(code, rows, now, title_text=None, sub_text="TURNIR JADVALI"
 def caption(code, partial=False):
     link, _ = channel_info()
     e = html.escape
-    lines = [f"📊 <b>{e(league_title(LEAGUES[code]), quote=False)}</b>",
+    lines = [f"📊 <b>{e(league_title(TITLES[code]), quote=False)}</b>",
              "Turnir jadvali" if partial
              else "Tur yakunlandi — turnir jadvali"]
     lines.append(f'\n👉 <a href="{e(link)}">FUTBOL OLAMI</a> 👈' if link else "\n<b>FUTBOL OLAMI</b>")
@@ -216,6 +259,22 @@ def post_tables(now, sent):
     for code, days in TABLE_SCHEDULE.items():
         if now.hour < TABLE_FROM_HOUR:
             continue
+        if code == "uzb.1":   # ESPN'da yo'q: dushanba ertalab bir marta, jadval o'zgargan bo'lsa
+            wkey = f"table-uzb.1-{now.strftime('%Y%m%d')}"
+            if now.weekday() not in days or wkey in sent:
+                continue
+            rows = fetch_table(code)
+            if len(rows) < 8:
+                continue
+            hk = table_hash(code, rows)
+            if hk in sent:
+                sent.add(wkey)
+                continue
+            print("TABLE:", code, wkey)
+            if not TEST_MODE:
+                if send_photo(make_table_image(code, rows, now, sub_text="TURNIR JADVALI"), caption(code, partial=True)):
+                    sent.add(wkey); sent.add(hk)
+            return
         pend = _pending_partial(code, now, sent)
         if now.weekday() not in days and not pend:
             continue
@@ -298,7 +357,7 @@ def post_group_tables(now, sent):
                     continue
                 print("GROUP TABLE:", code, key)
                 if not TEST_MODE:
-                    title = f"{league_title(LEAGUES[code])}"
+                    title = f"{league_title(TITLES[code])}"
                     img = make_table_image(code, rows, now, title_text=title, sub_text=group_title(group))
                     link, _ = channel_info()
                     cap = (f"📊 <b>{html.escape(title, quote=False)} · {html.escape(group_title(group), quote=False)}</b>\n"
