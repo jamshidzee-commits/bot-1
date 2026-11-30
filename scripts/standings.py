@@ -195,7 +195,7 @@ def caption(code, partial=False):
     link, _ = channel_info()
     e = html.escape
     lines = [f"📊 <b>{e(league_title(LEAGUES[code]), quote=False)}</b>",
-             "Tur hali tugamagan — hozirgi oraliq jadval (tur tugagach yana yuboramiz)" if partial
+             "Turnir jadvali" if partial
              else "Tur yakunlandi — turnir jadvali"]
     lines.append(f'\n👉 <a href="{e(link)}">FUTBOL OLAMI</a> 👈' if link else "\n<b>FUTBOL OLAMI</b>")
     return "\n".join(lines)
@@ -258,7 +258,7 @@ def post_tables(now, sent):
             continue
         print("TABLE (oraliq):", code, pkey)
         if not TEST_MODE:
-            if send_photo(make_table_image(code, rows, now, sub_text="ORALIQ JADVAL"), caption(code, partial=True)):
+            if send_photo(make_table_image(code, rows, now, sub_text=sub), caption(code, partial=True)):
                 sent.add(pkey); sent.add(hk)
         return
 
