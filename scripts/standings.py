@@ -244,6 +244,101 @@ def caption(code, partial=False):
     return "\n".join(lines)
 
 
+SOFA_IDS = {"eng.1": 17, "esp.1": 8, "ita.1": 23, "ger.1": 35, "fra.1": 34, "uefa.champions": 7,
+            "uefa.europa": 679, "uefa.europa.conf": 17015, "uzb.1": SOFA_UZB}
+
+
+def fetch_leaders(code, n=10):
+    """Bombardirlar va assistentlar (Sofascore). Qaytaradi (bombardirlar, assistentlar) —
+    har biri [(ism, jamoa, son), ...]. Xato bo'lsa — ([], [])."""
+    tid = SOFA_IDS.get(code)
+    if not tid:
+        return [], []
+    try:
+        r = requests.get(f"{SOFA}/unique-tournament/{tid}/seasons", headers=SOFA_HEADERS, timeout=30)
+        r.raise_for_status()
+        season = r.json()["seasons"][0]["id"]
+        r = requests.get(f"{SOFA}/unique-tournament/{tid}/season/{season}/top-players/overall",
+                         headers=SOFA_HEADERS, timeout=30)
+        r.raise_for_status()
+        top = r.json()["topPlayers"]
+    except Exception as e:
+        print("LEADERS ERROR", code, e)
+        return [], []
+
+    def pick(key, stat):
+        out = []
+        for it in top.get(key, [])[:n]:
+            try:
+                v = int((it.get("statistics") or {}).get(stat))
+                out.append((it["player"].get("name", "?"), it.get("team", {}).get("name", ""), v))
+            except (KeyError, TypeError, ValueError):
+                continue
+        return out
+    return pick("goals", "goals"), pick("assists", "assists")
+
+
+def make_leaders_image(code, scorers, assists, now):
+    top, step, foot_h, sec_h = 330, 62, 190, 70
+    height = top + 2 * sec_h + (len(scorers) + len(assists)) * step + foot_h
+    dark, accent = LEAGUE_STYLE.get(code, ((10, 40, 70), (75, 150, 220)))
+    img = Image.new("RGBA", (W, height), dark + (255,))
+    d = ImageDraw.Draw(img, "RGBA")
+    for yy in range(height):
+        k = yy / max(1, height - 1)
+        d.line((0, yy, W, yy), fill=(int(dark[0] * (1 - 0.55 * k)), int(dark[1] * (1 - 0.55 * k)),
+                                      int(dark[2] * (1 - 0.55 * k)), 255))
+    if not paste_logo(img, 105, 92, 104):
+        d.ellipse((55, 42, 155, 142), fill=(10, 72, 112, 130), outline=(70, 185, 240, 230), width=3)
+        d.text((82, 59), "F", font=F(50, True), fill=(255, 255, 255, 255))
+    d.text((185, 55), "FUTBOL OLAMI", font=F(48, True), fill=(245, 250, 255, 255))
+    d.text((188, 112), "Futbol haqida hammasi!", font=F(26), fill=(150, 215, 250, 255))
+    title, tf = fit_text(d, league_title(TITLES[code]), W - 110, 40, 26)
+    d.text((55, 190), title, font=tf, fill=(255, 255, 255, 255))
+    d.text((55, 250), "BOMBARDIRLAR VA ASSISTENTLAR", font=F(34, True), fill=accent + (255,))
+    d.text((W - 55, 262), f"{now.strftime('%d.%m.%Y')} · {DAYS[now.weekday()]}", font=F(24),
+           fill=(200, 225, 240, 255), anchor="rm")
+    y = top
+    for head, rows in (("⚽ BOMBARDIRLAR (gollar)", scorers), ("🅰 ASSISTENTLAR (golli uzatmalar)", assists)):
+        if not rows:
+            continue
+        d.text((60, y + 30), head.split(" ", 1)[1], font=F(30, True), fill=accent + (255,), anchor="lm")
+        y += sec_h
+        for i, (name, team, val) in enumerate(rows):
+            if i % 2 == 0:
+                d.rounded_rectangle((40, y, W - 40, y + step - 4), 12, fill=(0, 0, 0, 70))
+            cy = y + step // 2 - 2
+            d.text((88, cy), str(i + 1), font=F(30, True), fill=(255, 255, 255, 255), anchor="mm")
+            nm, nf = fit_text(d, name, 400, 31, 21)
+            d.text((140, cy), nm, font=nf, fill=(255, 255, 255, 255), anchor="lm")
+            tm, tfnt = fit_text(d, team, 330, 26, 18)
+            d.text((560, cy), tm, font=tfnt, fill=(190, 215, 235, 255), anchor="lm")
+            d.text((W - 90, cy), str(val), font=F(34, True), fill=(255, 215, 90, 255), anchor="mm")
+            y += step
+    fy = height - foot_h + 20
+    d.line((60, fy, W - 60, fy), fill=(255, 255, 255, 90), width=2)
+    _, handle = channel_info()
+    d.text((70, fy + 40), "Futbol bizni birlashtiradi!", font=F(33, True), fill=(238, 248, 255, 255), anchor="lm")
+    tag = f"Telegram: {handle}" if handle else "Futbol olami  •  Futbol haqida hammasi!"
+    d.text((70, fy + 98), tag, font=F(32, True), fill=(110, 205, 255, 255), anchor="lm")
+    return img.convert("RGB")
+
+
+def post_leaders(code, now):
+    """Jadvaldan keyin — shu chempionatning bombardirlar va assistentlar ro'yxati (alohida rasm)."""
+    try:
+        sc, asst = fetch_leaders(code)
+        if len(sc) < 3 and len(asst) < 3:
+            return
+        link, _ = channel_info()
+        cap = (f"⚽ <b>{html.escape(league_title(TITLES[code]), quote=False)}</b>\nBombardirlar va assistentlar"
+               + (f'\n\n👉 <a href="{html.escape(link)}">FUTBOL OLAMI</a> 👈' if link else "\n\n<b>FUTBOL OLAMI</b>"))
+        if not TEST_MODE:
+            send_photo(make_leaders_image(code, sc, asst, now), cap)
+    except Exception as e:
+        print("LEADERS POST ERROR", code, e)
+
+
 def _pending_partial(code, now, sent):
     """Oraliq jadval yuborilgan, lekin yakuniysi hali yuborilmagan bo'lsa — oraliq jadval sanasi (YYYYMMDD)."""
     for off in (0, -1, -2):
@@ -274,6 +369,7 @@ def post_tables(now, sent):
             if not TEST_MODE:
                 if send_photo(make_table_image(code, rows, now, sub_text="TURNIR JADVALI"), caption(code, partial=True)):
                     sent.add(wkey); sent.add(hk)
+                    post_leaders(code, now)
             return
         pend = _pending_partial(code, now, sent)
         if now.weekday() not in days and not pend:
@@ -301,6 +397,7 @@ def post_tables(now, sent):
             if not TEST_MODE:
                 if send_photo(make_table_image(code, rows, now, sub_text=sub), caption(code)):
                     sent.add(key); sent.add(hk)
+                    post_leaders(code, now)
                     if pend:
                         sent.add(f"tablefin-{code}-{pend}")
             return
@@ -319,6 +416,7 @@ def post_tables(now, sent):
         if not TEST_MODE:
             if send_photo(make_table_image(code, rows, now, sub_text=sub), caption(code, partial=True)):
                 sent.add(pkey); sent.add(hk)
+                post_leaders(code, now)
         return
 
 
