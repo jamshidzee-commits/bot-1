@@ -271,11 +271,35 @@ def fetch_leaders(code, n=10):
         for it in top.get(key, [])[:n]:
             try:
                 v = int((it.get("statistics") or {}).get(stat))
-                out.append((it["player"].get("name", "?"), it.get("team", {}).get("name", ""), v))
+                out.append((it["player"].get("name", "?"), it.get("team", {}).get("name", ""), v,
+                            f"https://api.sofascore.app/api/v1/player/{it['player']['id']}/image"))
             except (KeyError, TypeError, ValueError):
                 continue
         return out
     return pick("goals", "goals"), pick("assists", "assists")
+
+
+def _paste_player(img, url, name, cx, cy, size):
+    """Futbolchi rasmi doira ichida; rasm bo'lmasa — bosh harflar."""
+    d = ImageDraw.Draw(img, "RGBA")
+    d.ellipse((cx - size // 2 - 2, cy - size // 2 - 2, cx + size // 2 + 2, cy + size // 2 + 2),
+              fill=(7, 30, 47, 255), outline=(110, 205, 255, 230), width=2)
+    ph = None
+    try:
+        ph = get_logo(url, 400)
+        if ph is not None:
+            ph = ph.convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
+            mask = Image.new("L", (size, size), 0)
+            ImageDraw.Draw(mask).ellipse((0, 0, size - 1, size - 1), fill=255)
+            ph.putalpha(Image.composite(ph.getchannel("A"), Image.new("L", (size, size), 0), mask))
+            img.alpha_composite(ph, (cx - size // 2, cy - size // 2))
+    except Exception as e:
+        print("PLAYER PHOTO ERROR", url, e)
+        ph = None
+    if ph is None:
+        words = [w for w in name.split() if w]
+        ini = (words[0][0] + words[-1][0]).upper() if len(words) > 1 else name[:2].upper()
+        d.text((cx, cy), ini, font=F(20, True), fill=(220, 235, 245, 255), anchor="mm")
 
 
 def make_leaders_image(code, scorers, assists, now):
@@ -295,7 +319,7 @@ def make_leaders_image(code, scorers, assists, now):
     d.text((188, 112), "Futbol haqida hammasi!", font=F(26), fill=(150, 215, 250, 255))
     title, tf = fit_text(d, league_title(TITLES[code]), W - 110, 40, 26)
     d.text((55, 190), title, font=tf, fill=(255, 255, 255, 255))
-    d.text((55, 250), "BOMBARDIRLAR VA ASSISTENTLAR", font=F(34, True), fill=accent + (255,))
+    d.text((55, 250), "BOMBARDIRLAR VA ASSISTENTLAR", font=F(28, True), fill=accent + (255,))
     d.text((W - 55, 262), f"{now.strftime('%d.%m.%Y')} · {DAYS[now.weekday()]}", font=F(24),
            fill=(200, 225, 240, 255), anchor="rm")
     y = top
@@ -304,15 +328,17 @@ def make_leaders_image(code, scorers, assists, now):
             continue
         d.text((60, y + 30), head.split(" ", 1)[1], font=F(30, True), fill=accent + (255,), anchor="lm")
         y += sec_h
-        for i, (name, team, val) in enumerate(rows):
+        for i, (name, team, val, photo) in enumerate(rows):
             if i % 2 == 0:
                 d.rounded_rectangle((40, y, W - 40, y + step - 4), 12, fill=(0, 0, 0, 70))
             cy = y + step // 2 - 2
             d.text((88, cy), str(i + 1), font=F(30, True), fill=(255, 255, 255, 255), anchor="mm")
-            nm, nf = fit_text(d, name, 400, 31, 21)
-            d.text((140, cy), nm, font=nf, fill=(255, 255, 255, 255), anchor="lm")
-            tm, tfnt = fit_text(d, team, 330, 26, 18)
-            d.text((560, cy), tm, font=tfnt, fill=(190, 215, 235, 255), anchor="lm")
+            _paste_player(img, photo, name, 168, cy, 52)
+            d = ImageDraw.Draw(img, "RGBA")
+            nm, nf = fit_text(d, name, 340, 31, 21)
+            d.text((215, cy), nm, font=nf, fill=(255, 255, 255, 255), anchor="lm")
+            tm, tfnt = fit_text(d, team, 300, 26, 18)
+            d.text((590, cy), tm, font=tfnt, fill=(190, 215, 235, 255), anchor="lm")
             d.text((W - 90, cy), str(val), font=F(34, True), fill=(255, 215, 90, 255), anchor="mm")
             y += step
     fy = height - foot_h + 20
