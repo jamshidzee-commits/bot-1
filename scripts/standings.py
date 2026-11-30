@@ -30,27 +30,41 @@ STANDINGS = "https://site.api.espn.com/apis/v2/sports/soccer/{code}/standings"
 AFTER_HOURS, BEFORE_HOURS = 30, 40
 
 
-def round_key(code, now):
-    """Tur yakunlangan bo'lsa — noyob kalit, aks holda None."""
-    last_done, busy = None, False
-    for off in (-2, -1, 0, 1, 2):
+PARTIAL_AFTER_HOURS = 72   # oraliq jadval uchun: oxirgi 72 soatda tugagan o'yin bo'lsa kifoya
+PARTIAL_BEFORE_HOURS = 18  # oraliq jadvaldan keyingi yakuniy jadval: keyingi o'yin 18 soatdan keyin bo'lsa tur tugagan
+
+
+def scan_round(code, now):
+    """(oxirgi 30 soatda tugagan o'yin vaqti, oxirgi 72 soatdagi tugagan o'yin bor-yo'qligi,
+    hozir o'yin ketayaptimi, eng yaqin kelgusi o'yingacha soat)."""
+    from datetime import datetime
+    last_done, any_done, live, next_hrs = None, False, False, None
+    for off in (-3, -2, -1, 0, 1, 2):
         d = (now + timedelta(days=off)).strftime("%Y-%m-%d")
         for ev in get_events(code, d):
             try:
                 st = ev["competitions"][0]["status"]["type"].get("state")
-                from datetime import datetime
                 dt = datetime.fromisoformat(ev["date"].replace("Z", "+00:00")).astimezone(TASHKENT)
             except Exception:
                 continue
             hrs = (dt - now).total_seconds() / 3600
-            if st == "in" or (st == "pre" and hrs < 0 and hrs > -3):
-                busy = True
-            elif st == "pre" and 0 <= hrs <= BEFORE_HOURS:
-                busy = True
-            elif st == "post" and -AFTER_HOURS <= hrs <= 0:
-                if last_done is None or dt > last_done:
+            if st == "in" or (st == "pre" and -3 < hrs < 0):
+                live = True
+            elif st == "pre" and hrs >= 0:
+                if next_hrs is None or hrs < next_hrs:
+                    next_hrs = hrs
+            elif st == "post":
+                if -PARTIAL_AFTER_HOURS <= hrs <= 0:
+                    any_done = True
+                if -AFTER_HOURS <= hrs <= 0 and (last_done is None or dt > last_done):
                     last_done = dt
-    if busy or last_done is None:
+    return last_done, any_done, live, next_hrs
+
+
+def round_key(code, now):
+    """Tur yakunlangan bo'lsa — noyob kalit, aks holda None."""
+    last_done, _, live, next_hrs = scan_round(code, now)
+    if live or last_done is None or (next_hrs is not None and next_hrs <= BEFORE_HOURS):
         return None
     return f"table-{code}-{last_done.strftime('%Y%m%d')}"
 
@@ -177,34 +191,75 @@ def make_table_image(code, rows, now, title_text=None, sub_text="TURNIR JADVALI"
     return img.convert("RGB")
 
 
-def caption(code):
+def caption(code, partial=False):
     link, _ = channel_info()
     e = html.escape
-    lines = [f"📊 <b>{e(league_title(LEAGUES[code]), quote=False)}</b>", "Tur yakunlandi — turnir jadvali"]
+    lines = [f"📊 <b>{e(league_title(LEAGUES[code]), quote=False)}</b>",
+             "Tur hali tugamagan — hozirgi oraliq jadval (tur tugagach yana yuboramiz)" if partial
+             else "Tur yakunlandi — turnir jadvali"]
     lines.append(f'\n👉 <a href="{e(link)}">FUTBOL OLAMI</a> 👈' if link else "\n<b>FUTBOL OLAMI</b>")
     return "\n".join(lines)
 
 
+def _pending_partial(code, now, sent):
+    """Oraliq jadval yuborilgan, lekin yakuniysi hali yuborilmagan bo'lsa — oraliq jadval sanasi (YYYYMMDD)."""
+    for off in (0, -1, -2):
+        ds = (now + timedelta(days=off)).strftime("%Y%m%d")
+        if f"tablepart-{code}-{ds}" in sent and f"tablefin-{code}-{ds}" not in sent:
+            return ds
+    return None
+
+
 def post_tables(now, sent):
-    """Tugagan har bir tur uchun jadval. Bir ishga tushishda bitta jadval (kanalni to'ldirmaslik uchun)."""
+    """Jadval: dushanba (yoki tegishli kun) ertalab tur tugamagan bo'lsa ham oraliq jadval yuboriladi,
+    tur tugagach — yakuniy jadval (har qanday kuni). Bir ishga tushishda bitta jadval."""
     for code, days in TABLE_SCHEDULE.items():
-        if now.weekday() not in days or now.hour < TABLE_FROM_HOUR:
+        if now.hour < TABLE_FROM_HOUR:
             continue
-        key = round_key(code, now)
-        if not key or key in sent:
+        pend = _pending_partial(code, now, sent)
+        if now.weekday() not in days and not pend:
+            continue
+        last_done, any_done, live, next_hrs = scan_round(code, now)
+        limit = PARTIAL_BEFORE_HOURS if pend else BEFORE_HOURS
+        final_ready = (not live) and last_done is not None and (next_hrs is None or next_hrs > limit)
+        sub = "LIGA BOSQICHI JADVALI" if code.startswith("uefa.") else "TURNIR JADVALI"
+        if final_ready:
+            key = f"table-{code}-{last_done.strftime('%Y%m%d')}"
+            if key in sent:
+                if pend:
+                    sent.add(f"tablefin-{code}-{pend}")
+                continue
+            rows = fetch_table(code)
+            if len(rows) < 8:
+                continue
+            hk = table_hash(code, rows)
+            if hk in sent:
+                if pend:   # ESPN jadvali hali yangilanmagan — keyingi safar qayta urinamiz
+                    continue
+                sent.add(key)  # jadval o'zgarmagan — qayta yubormaymiz
+                continue
+            print("TABLE:", code, key)
+            if not TEST_MODE:
+                if send_photo(make_table_image(code, rows, now, sub_text=sub), caption(code)):
+                    sent.add(key); sent.add(hk)
+                    if pend:
+                        sent.add(f"tablefin-{code}-{pend}")
+            return
+        # tur tugamagan: dushanba ertalab oraliq jadval (kuniga bir marta)
+        pkey = f"tablepart-{code}-{now.strftime('%Y%m%d')}"
+        if pend or pkey in sent or now.weekday() not in days or not any_done:
             continue
         rows = fetch_table(code)
         if len(rows) < 8:
             continue
         hk = table_hash(code, rows)
-        if hk in sent:  # jadval o'zgarmagan (masalan, pley-off bosqichida) — qayta yubormaymiz
-            sent.add(key)
+        if hk in sent:
+            sent.add(pkey); sent.add(f"tablefin-{code}-{now.strftime('%Y%m%d')}")
             continue
-        print("TABLE:", code, key)
+        print("TABLE (oraliq):", code, pkey)
         if not TEST_MODE:
-            sub = "LIGA BOSQICHI JADVALI" if code.startswith("uefa.") else "TURNIR JADVALI"
-            if send_photo(make_table_image(code, rows, now, sub_text=sub), caption(code)):
-                sent.add(key); sent.add(hk)
+            if send_photo(make_table_image(code, rows, now, sub_text="ORALIQ JADVAL"), caption(code, partial=True)):
+                sent.add(pkey); sent.add(hk)
         return
 
 
