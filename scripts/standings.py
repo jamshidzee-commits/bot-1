@@ -248,9 +248,72 @@ SOFA_IDS = {"eng.1": 17, "esp.1": 8, "ita.1": 23, "ger.1": 35, "fra.1": 34, "uef
             "uefa.europa": 679, "uefa.europa.conf": 17015, "uzb.1": SOFA_UZB}
 
 
-def fetch_leaders(code, n=10):
-    """Bombardirlar va assistentlar (Sofascore). Qaytaradi (bombardirlar, assistentlar) —
+ESPN_CORE = "https://sports.core.api.espn.com/v2/sports/soccer/leagues"
+
+
+def _ej(url):
+    r = requests.get(url.replace("http://", "https://"), timeout=25)
+    r.raise_for_status()
+    return r.json()
+
+
+def fetch_leaders_espn(code, now, n=10):
+    """Bombardirlar/assistentlar — ESPN core API (bot allaqachon ESPN bilan ishlaydi)."""
+    from concurrent.futures import ThreadPoolExecutor
+    year = now.year if now.month >= 7 else now.year - 1
+    cats = {}
+    for y in (year, year - 1):
+        try:
+            data = _ej(f"{ESPN_CORE}/{code}/seasons/{y}/types/1/leaders?lang=en&region=us")
+            cats = {c.get("name"): c for c in data.get("categories", [])}
+            if cats.get("goalsLeaders", {}).get("leaders"):
+                break
+        except Exception as e:
+            print("ESPN LEADERS ERROR", code, y, e)
+    picked = {}
+    for key, name in (("goals", "goalsLeaders"), ("assists", "assistsLeaders")):
+        picked[key] = (cats.get(name, {}).get("leaders") or [])[:n]
+    refs = {}
+    for lst in picked.values():
+        for it in lst:
+            for k in ("athlete", "team"):
+                u = (it.get(k) or {}).get("$ref")
+                if u:
+                    refs[u] = None
+
+    def load(u):
+        try:
+            return u, _ej(u)
+        except Exception:
+            return u, {}
+    with ThreadPoolExecutor(8) as ex:
+        for u, j in ex.map(load, list(refs)):
+            refs[u] = j
+    out = []
+    for key in ("goals", "assists"):
+        rows = []
+        for it in picked[key]:
+            try:
+                a = refs.get((it.get("athlete") or {}).get("$ref")) or {}
+                t = refs.get((it.get("team") or {}).get("$ref")) or {}
+                aid = a.get("id") or (it["athlete"]["$ref"].split("/athletes/")[1].split("?")[0])
+                tid = t.get("id") or it["team"]["$ref"].split("/teams/")[1].split("?")[0]
+                # ESPN futbolchi rasmlarini bermaydi — o'rniga jamoa emblemasi
+                rows.append((a.get("shortName") or a.get("displayName") or a.get("fullName") or "?",
+                             t.get("displayName") or t.get("shortDisplayName") or "", int(float(it["value"])),
+                             f"https://a.espncdn.com/i/teamlogos/soccer/500/{tid}.png"))
+            except (KeyError, TypeError, ValueError, IndexError):
+                continue
+        out.append(rows)
+    return out[0], out[1]
+
+
+def fetch_leaders(code, n=10, now=None):
+    """Bombardirlar va assistentlar. ESPN (asosiy), Sofascore — faqat ESPN'da yo'q ligalar uchun. Qaytaradi (bombardirlar, assistentlar) —
     har biri [(ism, jamoa, son), ...]. Xato bo'lsa — ([], [])."""
+    if code != "uzb.1":
+        from datetime import datetime
+        return fetch_leaders_espn(code, now or datetime.now(TASHKENT), n)
     tid = SOFA_IDS.get(code)
     if not tid:
         return [], []
@@ -288,11 +351,17 @@ def _paste_player(img, url, name, cx, cy, size):
     try:
         ph = get_logo(url, 400)
         if ph is not None:
-            ph = ph.convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
-            mask = Image.new("L", (size, size), 0)
-            ImageDraw.Draw(mask).ellipse((0, 0, size - 1, size - 1), fill=255)
-            ph.putalpha(Image.composite(ph.getchannel("A"), Image.new("L", (size, size), 0), mask))
-            img.alpha_composite(ph, (cx - size // 2, cy - size // 2))
+            ph = ph.convert("RGBA")
+            if "teamlogos" in url:   # emblema: aylanaga kesmaymiz, ichiga sig'diramiz
+                inner = size - 10
+                ph.thumbnail((inner, inner), Image.Resampling.LANCZOS)
+                img.alpha_composite(ph, (cx - ph.width // 2, cy - ph.height // 2))
+            else:
+                ph = ph.resize((size, size), Image.Resampling.LANCZOS)
+                mask = Image.new("L", (size, size), 0)
+                ImageDraw.Draw(mask).ellipse((0, 0, size - 1, size - 1), fill=255)
+                ph.putalpha(Image.composite(ph.getchannel("A"), Image.new("L", (size, size), 0), mask))
+                img.alpha_composite(ph, (cx - size // 2, cy - size // 2))
     except Exception as e:
         print("PLAYER PHOTO ERROR", url, e)
         ph = None
@@ -353,16 +422,19 @@ def make_leaders_image(code, scorers, assists, now):
 def post_leaders(code, now):
     """Jadvaldan keyin — shu chempionatning bombardirlar va assistentlar ro'yxati (alohida rasm)."""
     try:
-        sc, asst = fetch_leaders(code)
+        sc, asst = fetch_leaders(code, now=now)
         if len(sc) < 3 and len(asst) < 3:
-            return
+            print("LEADERS EMPTY", code)
+            return False
         link, _ = channel_info()
         cap = (f"⚽ <b>{html.escape(league_title(TITLES[code]), quote=False)}</b>\nBombardirlar va assistentlar"
                + (f'\n\n👉 <a href="{html.escape(link)}">FUTBOL OLAMI</a> 👈' if link else "\n\n<b>FUTBOL OLAMI</b>"))
-        if not TEST_MODE:
-            send_photo(make_leaders_image(code, sc, asst, now), cap)
+        if TEST_MODE:
+            return False
+        return bool(send_photo(make_leaders_image(code, sc, asst, now), cap))
     except Exception as e:
         print("LEADERS POST ERROR", code, e)
+        return False
 
 
 def _pending_partial(code, now, sent):
@@ -374,9 +446,33 @@ def _pending_partial(code, now, sent):
     return None
 
 
+def _lead(code, now, sent):
+    if post_leaders(code, now):
+        sent.add(f"leaders-{code}-{now.strftime('%Y%m%d')}")
+
+
+def _catch_up_leaders(now, sent):
+    """Jadval bugun/kecha yuborilgan, lekin bombardirlar ro'yxati hali yuborilmagan bo'lsa — yuboramiz."""
+    today = now.strftime("%Y%m%d")
+    yest = (now - timedelta(days=1)).strftime("%Y%m%d")
+    for code in TABLE_SCHEDULE:
+        if f"leaders-{code}-{today}" in sent:
+            continue
+        posted = (f"tablepart-{code}-{today}" in sent or f"table-{code}-{today}" in sent
+                  or ((f"table-{code}-{yest}" in sent or f"tablepart-{code}-{yest}" in sent)
+                      and f"leaders-{code}-{yest}" not in sent))
+        if posted:
+            _lead(code, now, sent)
+            if f"leaders-{code}-{today}" in sent:
+                return True
+    return False
+
+
 def post_tables(now, sent):
     """Jadval: dushanba (yoki tegishli kun) ertalab tur tugamagan bo'lsa ham oraliq jadval yuboriladi,
     tur tugagach — yakuniy jadval (har qanday kuni). Bir ishga tushishda bitta jadval."""
+    if now.hour >= TABLE_FROM_HOUR and _catch_up_leaders(now, sent):
+        return
     for code, days in TABLE_SCHEDULE.items():
         if now.hour < TABLE_FROM_HOUR:
             continue
@@ -395,7 +491,7 @@ def post_tables(now, sent):
             if not TEST_MODE:
                 if send_photo(make_table_image(code, rows, now, sub_text="TURNIR JADVALI"), caption(code, partial=True)):
                     sent.add(wkey); sent.add(hk)
-                    post_leaders(code, now)
+                    _lead(code, now, sent)
             return
         pend = _pending_partial(code, now, sent)
         if now.weekday() not in days and not pend:
@@ -423,7 +519,7 @@ def post_tables(now, sent):
             if not TEST_MODE:
                 if send_photo(make_table_image(code, rows, now, sub_text=sub), caption(code)):
                     sent.add(key); sent.add(hk)
-                    post_leaders(code, now)
+                    _lead(code, now, sent)
                     if pend:
                         sent.add(f"tablefin-{code}-{pend}")
             return
@@ -442,7 +538,7 @@ def post_tables(now, sent):
         if not TEST_MODE:
             if send_photo(make_table_image(code, rows, now, sub_text=sub), caption(code, partial=True)):
                 sent.add(pkey); sent.add(hk)
-                post_leaders(code, now)
+                _lead(code, now, sent)
         return
 
 
