@@ -110,14 +110,14 @@ def post_pen_miss(label, m, pm, hg, ag, upto):
     """Bajarilmagan penalti (urib yubordi yoki darvozabon tutdi): hisob o'zgarmaydi."""
     snap = dict(m, hg=hg, ag=ag, events=m["events"][:upto])
     team = m["home"] if pm["side"] == "home" else m["away"]
-    word = "PENALTI TEPILDI!" if pm["saved"] else "PENALTI BAJARILMADI!"
+    word = "PENALTI TEPILDI!" if pm["saved"] else "AMALGA OSHIRA OLMADI!"
     live = {"min": pm["min"], "title": f"PENALTI · {team.upper()}", "name": pm["name"] or "Penalti", "banner": (word, (255, 150, 60))}
     img = make_result_card(label, snap, live)
     ee = html.escape
     link, _ = channel_info()
-    what = "darvozabon tutdi" if pm["saved"] else "to'p darvozaga tushmadi"
+    what = "darvozabon tutdi" if pm["saved"] else "penaltini amalga oshira olmadi"
     cap = [f"🔴 <b>LIVE · {ee(pm['min'], quote=False)}</b>",
-           f"❌ <b>{word}</b> {ee(pm['name'] or '', quote=False)} ({ee(team, quote=False)}) — {what}",
+           f"❌ <b>PENALTI</b>: {ee(pm['name'] or '', quote=False)} ({ee(team, quote=False)}) — {what}",
            f"⚽ <b>{ee(m['home'], quote=False)} {hg}:{ag} {ee(m['away'], quote=False)}</b>",
            f"🏆 {ee(league_title(label), quote=False)}",
            f'\n🔗 <a href="{ee(m["link"])}">Statistika</a>',
