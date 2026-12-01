@@ -110,12 +110,12 @@ def post_pen_miss(label, m, pm, hg, ag, upto):
     """Bajarilmagan penalti (urib yubordi yoki darvozabon tutdi): hisob o'zgarmaydi."""
     snap = dict(m, hg=hg, ag=ag, events=m["events"][:upto])
     team = m["home"] if pm["side"] == "home" else m["away"]
-    word = "DARVOZABON QAYTARDI!" if pm["saved"] else "AMALGA OSHIRA OLMADI!"
+    word = "DARVOZABON QAYTARDI!" if pm["saved"] else "DARVOZANI NISHONGA OLA OLMADI!"
     live = {"min": pm["min"], "title": f"PENALTI · {team.upper()}", "name": pm["name"] or "Penalti", "banner": (word, (255, 150, 60))}
     img = make_result_card(label, snap, live)
     ee = html.escape
     link, _ = channel_info()
-    what = "darvozabon qaytardi" if pm["saved"] else "penaltini amalga oshira olmadi"
+    what = "darvozabon qaytardi" if pm["saved"] else "darvozani nishonga ola olmadi"
     cap = [f"🔴 <b>LIVE · {ee(pm['min'], quote=False)}</b>",
            f"❌ <b>PENALTI</b>: {ee(pm['name'] or '', quote=False)} ({ee(team, quote=False)}) — {what}",
            f"⚽ <b>{ee(m['home'], quote=False)} {hg}:{ag} {ee(m['away'], quote=False)}</b>",
