@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 
 import goal_clips
 from goal_video import make_goal_video
-from post_results import (BOT_TOKEN, CHANNEL_ID, GROUP_ID, LEAGUES, TASHKENT, get_events, parse_event, basic_event, is_top,
+from post_results import (get_missed_pens, team_ids, BOT_TOKEN, CHANNEL_ID, GROUP_ID, LEAGUES, TASHKENT, get_events, parse_event, basic_event, is_top,
                           make_result_card, league_title, send_photo, channel_info, TEST_MODE)
 
 STATE_FILE = "live.json"
@@ -99,6 +99,25 @@ def post_red(label, m, e, hg, ag, upto):
     link, _ = channel_info()
     cap = [f"🔴 <b>LIVE · {ee(e['min'], quote=False)}</b>",
            f"🟥 <b>QIZIL KARTOCHKA!</b> {ee(e['name'] or '', quote=False)} ({ee(team, quote=False)})",
+           f"⚽ <b>{ee(m['home'], quote=False)} {hg}:{ag} {ee(m['away'], quote=False)}</b>",
+           f"🏆 {ee(league_title(label), quote=False)}",
+           f'\n🔗 <a href="{ee(m["link"])}">Statistika</a>',
+           f'\n👉 <a href="{ee(link)}">FUTBOL OLAMI</a> 👈' if link else "\n<b>FUTBOL OLAMI</b>"]
+    return bool(send_photo(img, "\n".join(cap)))
+
+
+def post_pen_miss(label, m, pm, hg, ag, upto):
+    """Bajarilmagan penalti (urib yubordi yoki darvozabon tutdi): hisob o'zgarmaydi."""
+    snap = dict(m, hg=hg, ag=ag, events=m["events"][:upto])
+    team = m["home"] if pm["side"] == "home" else m["away"]
+    word = "PENALTI TEPILDI!" if pm["saved"] else "PENALTI BAJARILMADI!"
+    live = {"min": pm["min"], "title": f"PENALTI · {team.upper()}", "name": pm["name"] or "Penalti", "banner": (word, (255, 150, 60))}
+    img = make_result_card(label, snap, live)
+    ee = html.escape
+    link, _ = channel_info()
+    what = "darvozabon tutdi" if pm["saved"] else "to'p darvozaga tushmadi"
+    cap = [f"🔴 <b>LIVE · {ee(pm['min'], quote=False)}</b>",
+           f"❌ <b>{word}</b> {ee(pm['name'] or '', quote=False)} ({ee(team, quote=False)}) — {what}",
            f"⚽ <b>{ee(m['home'], quote=False)} {hg}:{ag} {ee(m['away'], quote=False)}</b>",
            f"🏆 {ee(league_title(label), quote=False)}",
            f'\n🔗 <a href="{ee(m["link"])}">Statistika</a>',
@@ -232,6 +251,17 @@ def process_live(label, ev, state, code=None):
                                                       "ids": res["ids"], "cap": res["cap"]})
                 rec["posted"] = rec["posted"][-12:]
             time.sleep(3.5)
+    if code:  # bajarilmagan penaltilar (ESPN summary'da bor, scoreboard'da yo'q)
+        for pm in get_missed_pens(code, m["id"], *team_ids(ev)):
+            if pm["id"] in rec.setdefault("pens", []):
+                continue
+            rec["pens"].append(pm["id"])
+            if first_sight and now_min - minute_of(pm["min"]) > FIRST_SIGHT_WINDOW_MIN:
+                continue
+            print("PENALTY MISSED:", m["home"], m["away"], pm["name"], pm["min"], "saved" if pm["saved"] else "missed")
+            if not TEST_MODE:
+                post_pen_miss(label, m, pm, m["hg"], m["ag"], len(events))
+                time.sleep(3.5)
     if not first_sight:
         check_cancelled(label, m, rec, state)
     # tafsilotsiz gol: hisob oshgan, lekin voqea ro'yxatida yo'q (2 ta ketma-ket so'rovdan keyin yuboriladi)

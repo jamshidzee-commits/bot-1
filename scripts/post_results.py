@@ -131,6 +131,38 @@ def get_events(code, date_string):
         return []
 
 
+def get_missed_pens(code, event_id, home_id, away_id):
+    """Bajarilmagan penaltilar (urib yubordi / darvozabon tutdi) — ESPN summary keyEvents. Scoreboard'da bunday voqealar yo'q."""
+    try:
+        r = requests.get(ESPN.format(code=code).replace("/scoreboard", "/summary"), params={"event": event_id}, timeout=30)
+        r.raise_for_status()
+        out = []
+        for k in r.json().get("keyEvents", []) or []:
+            t = (k.get("type") or {}).get("text") or ""
+            if t not in ("Penalty - Missed", "Penalty - Saved"):
+                continue
+            tid = str((k.get("team") or {}).get("id", ""))
+            side = "home" if tid == str(home_id) else "away" if tid == str(away_id) else None
+            if not side:
+                continue
+            ath = ((k.get("participants") or [{}])[0].get("athlete")) or {}
+            clock = k.get("clock") or {}
+            out.append({"kind": "pen_miss", "side": side, "id": str(k.get("id", "")),
+                        "name": ath.get("shortName") or ath.get("displayName") or "",
+                        "min": clock.get("displayValue", ""), "t": clock.get("value", 0) or 0,
+                        "saved": t.endswith("Saved"), "og": False, "pen": True})
+        return out
+    except Exception as e:
+        print("MISSED PENS ERROR", event_id, e)
+        return []
+
+
+def team_ids(ev):
+    comp = ev["competitions"][0]
+    t = {c["homeAway"]: str(c["team"].get("id", "")) for c in comp["competitors"]}
+    return t.get("home"), t.get("away")
+
+
 def parse_events(comp, home, away, hg, ag):
     """Gollar (kim, qaysi daqiqada) va qizil kartochkalar. Sariq kartochkalar olinmaydi."""
     hid = str(home["team"].get("id", home.get("id", "")))
@@ -754,15 +786,19 @@ def make_result_card(label, m, live=None):
                 cy = y + 70 + i * row_h + 23
                 if e["kind"] == "goal":
                     _ball(d, x0 + 12, cy)
+                elif e["kind"] == "pen_miss":  # bajarilmagan penalti: to'p ustida qizil ✕
+                    _ball(d, x0 + 12, cy)
+                    d.line((x0 + 1, cy - 11, x0 + 23, cy + 11), fill=(235, 45, 55, 255), width=4)
+                    d.line((x0 + 1, cy + 11, x0 + 23, cy - 11), fill=(235, 45, 55, 255), width=4)
                 else:
                     d.rounded_rectangle((x0 + 3, cy - 12, x0 + 21, cy + 12), 3, fill=(225, 30, 40, 255))
-                tail = " (pen.)" if e["pen"] else " (a.g.)" if e["og"] else ""
+                tail = " (pen. ✗)" if e["kind"] == "pen_miss" else " (pen.)" if e["pen"] else " (a.g.)" if e["og"] else ""
                 mn = e["min"]
                 mw = d.textlength(mn, font=F(28, True))
                 name, f = _fit_name(d, (e["name"] or "—") + tail, 400 - mw - 40)
                 d.text((x0 + 42, cy), name, font=f, fill=(250, 252, 255, 255), anchor="lm")
                 d.text((x0 + 42 + d.textlength(name, font=f) + 14, cy), mn, font=F(28, True),
-                       fill=(255, 215, 90, 255) if e["kind"] == "goal" else (255, 120, 120, 255), anchor="lm")
+                       fill=(255, 215, 90, 255) if e["kind"] in ("goal", "pen_miss") else (255, 120, 120, 255), anchor="lm")
             if extra:
                 d.text((x0 + 42, y + 70 + CARD_ROWS * row_h + 12), f"+{extra}", font=F(22), fill=(200, 225, 240, 255), anchor="lm")
         y += panel_h + 30
@@ -853,6 +889,7 @@ def post_finished(now, sent, cards):
                 m = parse_event(ev)
                 if m and m["id"] not in seen and league_ok(code, m):
                     seen.add(m["id"])
+                    m["_code"], m["_tids"] = code, team_ids(ev)
                     finished.append((label, m))
     finished.sort(key=lambda x: x[1]["dt"])
     print("FINISHED FOUND:", len(finished))
@@ -873,6 +910,10 @@ def post_finished(now, sent, cards):
     for i, (label, m) in enumerate(fresh):
         if i:
             time.sleep(3.5)  # Telegram limiti: ~20 xabar/daqiqa
+        if m.get("_code") and is_top(m, m["_code"]):  # bajarilmagan penaltilar kartochkada ko'rinsin
+            misses = get_missed_pens(m["_code"], m["id"], *m["_tids"])
+            if misses:
+                m["events"] = sorted(list(m["events"]) + misses, key=lambda e: e.get("t", 0))
         if post_card(label, m, cards, videos):
             sent.add(f"espn-{m['id']}")
 
