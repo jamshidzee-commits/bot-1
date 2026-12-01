@@ -26,6 +26,9 @@ SLOTS = [
 ]
 BLOCK = ("bet", "1xbet", "casino", "promo code", "promocode", "18+", "nsfw", "sex", "gambling", "stavka", "ставк", "казино", "fifa 2",
          "efootball", "pes ", "gameplay")
+TUTORIAL = ("tutorial", "how to", "learn", "teach", "lesson", "tips", "step by step", "step-by-step", "training", "drill",
+            "explained", "guide", "обуч", "урок", "как делать", "как сделать", "как научи", "научись", "учим", "учимся", "туториал",
+            "o'rgan", "o`rgan", "dars", "qanday qilib", "#tutorial")  # o'rgatuvchi kontent olinmaydi
 MAX_TRIES = 12
 MIN_SEC = 61  # Shorts (vertikal, kichik ko'rinadi) olinmaydi — faqat oddiy gorizontal videolar
 
@@ -110,6 +113,9 @@ def pick(kind, queries, days, min_views, max_sec, s):
             continue  # O'zbekistonda ko'rib bo'lmaydi
         dur = seconds(item["contentDetails"].get("duration"))
         if dur > max_sec or dur < MIN_SEC:
+            continue
+        tl = (title or "").lower() + " " + " ".join(sn.get("tags") or []).lower()
+        if any(w in tl for w in TUTORIAL):
             continue
         if is_short(vid, sn):
             continue
