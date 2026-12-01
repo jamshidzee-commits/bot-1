@@ -330,6 +330,64 @@ def text(m, url):
 WELCOME = ("👋 Salom! Bu <b>FUTBOL OLAMI</b> kanalining boti.\n\n"
            "Reklama, hamkorlik yoki savollar bo'yicha xabaringizni shu yerga yozing — admin javob beradi.")
 
+
+FOOTER = "👉 FUTBOL OLAMI 👈"
+
+def _u16(t):
+    return len(t.encode("utf-16-le")) // 2
+
+def _templ_payload(msg):
+    """Admin yuborgan rasm/video/matn -> tayyor shablon: pastiga 👉 FUTBOL OLAMI 👈 (kanal havolasi bilan)."""
+    body = msg.get("caption") if (msg.get("photo") or msg.get("video") or msg.get("animation")) else msg.get("text")
+    body = (body or "").rstrip()
+    ents = list((msg.get("caption_entities") if msg.get("caption") is not None else msg.get("entities")) or [])
+    try:
+        from post_results import channel_info
+        link, _ = channel_info()
+    except Exception as e:
+        print("CHANNEL INFO xato:", e)
+        link = ""
+    sep = "\n\n" if body else ""
+    off = _u16(body + sep)
+    full = body + sep + FOOTER
+    if link:
+        ents.append({"type": "text_link", "offset": off, "length": _u16(FOOTER), "url": link})
+    else:
+        ents.append({"type": "bold", "offset": off, "length": _u16(FOOTER)})
+    kind, fid = None, None
+    if msg.get("photo"):
+        kind, fid = "photo", msg["photo"][-1]["file_id"]
+    elif msg.get("video"):
+        kind, fid = "video", msg["video"]["file_id"]
+    elif msg.get("animation"):
+        kind, fid = "animation", msg["animation"]["file_id"]
+    return {"kind": kind or "text", "file_id": fid, "text": full, "entities": ents}
+
+def _templ_send(chat_id, pl, **extra):
+    k, ents, text = pl["kind"], pl["entities"], pl["text"]
+    if k == "text":
+        return tg("sendMessage", chat_id=chat_id, text=text, entities=ents, link_preview_options={"is_disabled": True}, **extra)
+    method = {"photo": "sendPhoto", "video": "sendVideo", "animation": "sendAnimation"}[k]
+    if len(text) <= 1000:
+        return tg(method, chat_id=chat_id, **{k: pl["file_id"]}, caption=text, caption_entities=ents, **extra)
+    r = tg(method, chat_id=chat_id, **{k: pl["file_id"]}, **extra)  # uzun matn: avval media, keyin matn
+    tg("sendMessage", chat_id=chat_id, text=text, entities=ents, link_preview_options={"is_disabled": True})
+    return r
+
+def handle_template(s, msg):
+    """Admin botga rasm/video/matn yuboradi -> ko'rib chiqish + tugma -> kanalga (pastida FUTBOL OLAMI havolasi)."""
+    pl = _templ_payload(msg)
+    t = s.setdefault("tpl", {})
+    key = str(msg["message_id"])
+    t[key] = pl
+    for k in list(t)[:-30]:
+        t.pop(k)
+    kb = {"inline_keyboard": [[{"text": "✅ Kanalga joylash", "callback_data": f"tpub:{key}"},
+                               {"text": "❌ Bekor", "callback_data": f"tskip:{key}"}]]}
+    r = _templ_send(ADMIN_ID, pl, reply_markup=kb)
+    if not r.get("ok"):
+        tg("sendMessage", chat_id=ADMIN_ID, text="❌ Не получилось сделать пост из этого сообщения")
+
 def handle_contact(s, msg):
     """Bot orqali aloqa: foydalanuvchi yozadi -> admin shaxsiyga keladi; admin shu xabarga reply qilsa -> foydalanuvchiga botdan boradi."""
     chat = msg.get("chat", {})
@@ -372,6 +430,8 @@ def handle_contact(s, msg):
             r = tg("copyMessage", chat_id=target, from_chat_id=chat["id"], message_id=msg["message_id"])
             tg("sendMessage", chat_id=ADMIN_ID, reply_to_message_id=msg["message_id"],
                text="✅ Javob yuborildi" if r.get("ok") else "❌ Yuborilmadi (foydalanuvchi botni bloklagan bo'lishi mumkin)")
+        elif not text.startswith("/") and (msg.get("photo") or msg.get("video") or msg.get("animation") or text.strip()):
+            handle_template(s, msg)
         elif text.startswith("/start") or cmap:
             # reply qilinmagan oddiy xabar: hech kimga yuborilmaydi — qanday javob berishni eslatamiz
             tg("sendMessage", chat_id=ADMIN_ID, reply_to_message_id=msg["message_id"],
@@ -414,6 +474,19 @@ def handle_buttons(s):
         if not q or str(q["from"]["id"]) != str(ADMIN_ID):
             continue
         action, mid = q["data"].split(":", 1)
+        if action in ("tpub", "tskip"):
+            pl = s.get("tpl", {}).pop(mid, None)
+            if action == "tpub" and pl:
+                r = _templ_send(CHANNEL_ID, pl)
+                if r.get("ok") and GROUP_ID:
+                    _templ_send(GROUP_ID, pl)
+                note = "✅ Kanalga joylandi" if r.get("ok") else "❌ Joylanmadi"
+            else:
+                note = "❌ Bekor qilindi" if pl else "Уже обработано"
+            tg("answerCallbackQuery", callback_query_id=q["id"], text=note)
+            tg("editMessageReplyMarkup", chat_id=q["message"]["chat"]["id"],
+               message_id=q["message"]["message_id"], reply_markup={"inline_keyboard": []})
+            continue
         item = s["offered"].get(mid)
         if action == "pub" and item and not item.get("done"):
             if item.get("news"):
