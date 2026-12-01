@@ -920,6 +920,8 @@ def league_ok(code, m):
         return any(k in n for n in forms for k in UZ_CLUBS + ("al nassr",))
     if code == "usa.1":
         return any("inter miami" in n for n in forms)
+    if code in CUP_BASE:  # milliy kuboklar: kichik jamoalar o'yinlari ro'yxatni to'ldirmasin — faqat top klublar
+        return is_top(m, code)
     return True
 
 
@@ -1137,13 +1139,17 @@ def post_upcoming(now, sent):
         return
 
     today = now.strftime("%Y-%m-%d")
+    # "Futbol kuni": hozirdan ertasi kuni 06:00 gacha (Toshkent) — tungi 00:00–05:00 o'yinlari ham bugungi ro'yxatda bo'lsin
+    end_ = (now + timedelta(days=1)).replace(hour=6, minute=0, second=0, microsecond=0)
+    dates = [(now + timedelta(days=i)).strftime("%Y-%m-%d") for i in (-1, 0, 1)]  # ESPN sanalari UTC bo'yicha
     items, seen = [], set()
     for code, label in LEAGUES.items():
-        for ev in get_events(code, today):
-            m = parse_event(ev, upcoming=True)
-            if m and m["id"] not in seen and league_ok(code, m):
-                seen.add(m["id"])
-                items.append((label, m))
+        for d_ in dates:
+            for ev in get_events(code, d_):
+                m = parse_event(ev, upcoming=True)
+                if m and m["id"] not in seen and now <= m["dt"] < end_ and league_ok(code, m):
+                    seen.add(m["id"])
+                    items.append((label, m))
     items.sort(key=lambda x: x[1]["dt"])
     print("UPCOMING FOUND:", len(items))
 
