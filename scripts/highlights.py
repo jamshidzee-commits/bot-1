@@ -17,7 +17,9 @@ ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer/{code}/scoreboard"
 STATE = "highlights.json"
 LEAGUES = {"eng.1": "Premier Liga", "esp.1": "La Liga", "ita.1": "Seriya A",
            "ger.1": "Bundesliga", "fra.1": "Ligue 1", "uefa.champions": "Chempionlar Ligasi",
-           "uefa.europa": "Yevropa Ligasi"}
+           "uefa.europa": "Yevropa Ligasi",
+           "ita.coppa_italia": "Italiya Kubogi", "esp.copa_del_rey": "Ispaniya Kubogi", "eng.fa": "FA Kubogi",
+           "eng.league_cup": "Liga Kubogi", "ger.dfb_pokal": "Germaniya Kubogi", "fra.coupe_de_france": "Fransiya Kubogi"}
 
 def load():
     try:

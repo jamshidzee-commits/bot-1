@@ -35,6 +35,13 @@ LEAGUES = {
     "ned.1": "NIDERLANDIYA — EREDIVIZI",
     "tur.1": "TURKIYA — SUPER LIG",
     "ksa.1": "SAUDIYA ARABISTONI — PRO LIGA",
+    "ita.coppa_italia": "ITALIYA — KUBOK (COPPA ITALIA)",
+    "esp.copa_del_rey": "ISPANIYA — KUBOK (KOPA DEL REY)",
+    "eng.fa": "ANGLIYA — FA KUBOGI",
+    "eng.league_cup": "ANGLIYA — LIGA KUBOGI",
+    "ger.dfb_pokal": "GERMANIYA — DFB KUBOGI",
+    "fra.coupe_de_france": "FRANSIYA — FRANSIYA KUBOGI",
+    "por.taca.portugal": "PORTUGALIYA — KUBOK",
     "uefa.champions": "UEFA — CHEMPIONLAR LIGASI",
     "uefa.europa": "UEFA — YEVROPA LIGASI",
     "uefa.europa.conf": "UEFA — KONFERENSIYALAR LIGASI",
@@ -308,6 +315,11 @@ LEAGUE_STYLE = {
     "afc.cupq": ((8, 52, 96), (60, 180, 235)),
     "fifa.friendly": ((8, 52, 96), (60, 180, 235)),
 }
+# Milliy kuboklar: bayroq va rang mamlakat ligasiniki bilan bir xil
+CUP_BASE = {"ita.coppa_italia": "ita.1", "esp.copa_del_rey": "esp.1", "eng.fa": "eng.1", "eng.league_cup": "eng.1",
+            "ger.dfb_pokal": "ger.1", "fra.coupe_de_france": "fra.1", "por.taca.portugal": "por.1"}
+for _c, _b in CUP_BASE.items():
+    LEAGUE_STYLE[_c] = LEAGUE_STYLE[_b]
 DEFAULT_STYLE = ((20, 32, 100), (115, 145, 255))
 
 FLAG_W, FLAG_H = 60, 40
@@ -326,6 +338,7 @@ def _star(cx, cy, r, points=5):
 def make_flag(code):
     """Davlat bayrog'ini kod bilan chizadi (tashqi rasm kerak emas)."""
     import math
+    code = CUP_BASE.get(code, code)
     k = 4
     w, h = FLAG_W * k, FLAG_H * k
     fl = Image.new("RGBA", (w, h), (255, 255, 255, 255))
@@ -408,6 +421,7 @@ def make_flag(code):
 
 
 PRIORITY = ["fifa.world", "fifa.world.u20", "fifa.world.u17", "afc.asian.cup", "fifa.worldq.afc", "afc.cupq", "fifa.friendly", "uefa.champions", "afc.champions", "eng.1", "esp.1", "ita.1", "ger.1", "fra.1",
+            "ita.coppa_italia", "esp.copa_del_rey", "eng.fa", "eng.league_cup", "ger.dfb_pokal", "fra.coupe_de_france", "por.taca.portugal",
             "uefa.europa", "uefa.europa.conf", "afc.cup", "usa.1", "ksa.1", "tur.1", "por.1", "ned.1"]
 MAX_ROWS = 24  # bitta rasmga sig'adigan maksimal o'yinlar soni
 
@@ -1145,6 +1159,8 @@ def post_upcoming(now, sent):
 # ---------- KUNLIK NATIJALAR (har ertalab) ----------
 DAILY_HOUR = 9  # Toshkent vaqti bilan; 08:00 dagi "bugungi o'yinlar" ro'yxatidan keyin
 FLAG_EMOJI = {"eng.1": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "esp.1": "🇪🇸", "ita.1": "🇮🇹", "ger.1": "🇩🇪", "fra.1": "🇫🇷", "por.1": "🇵🇹",
+              "ita.coppa_italia": "🇮🇹", "esp.copa_del_rey": "🇪🇸", "eng.fa": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "eng.league_cup": "🏴󠁧󠁢󠁥󠁮󠁧󠁿",
+              "ger.dfb_pokal": "🇩🇪", "fra.coupe_de_france": "🇫🇷", "por.taca.portugal": "🇵🇹",
               "ned.1": "🇳🇱", "tur.1": "🇹🇷", "ksa.1": "🇸🇦", "usa.1": "🇺🇸", "uefa.champions": "🇪🇺",
               "uefa.europa": "🇪🇺", "uefa.europa.conf": "🇪🇺", "afc.champions": "🌏", "afc.cup": "🌏", "fifa.world.u17": "🇺🇿", "fifa.world.u20": "🇺🇿", "fifa.world": "🇺🇿",
               "fifa.worldq.afc": "🇺🇿", "afc.asian.cup": "🇺🇿", "afc.cupq": "🇺🇿", "fifa.friendly": "🇺🇿"}
