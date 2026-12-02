@@ -1172,11 +1172,11 @@ def post_lineups(now, sent):
 
 
 def post_upcoming(now, sent):
-    """Программа на сегодня — один раз в день, начиная с 08:00 по Ташкенту."""
+    """Программа на сегодня — один раз в день, начиная с 06:30 по Ташкенту."""
     key = f"upcoming-{now:%Y-%m-%d}"
     if TEST_MODE:
         key = None  # в тестовом режиме отправляем всегда
-    elif now.hour < 8 or key in sent:
+    elif now.hour + now.minute / 60 < 6.5 or key in sent:
         return
 
     today = now.strftime("%Y-%m-%d")
@@ -1204,7 +1204,7 @@ def post_upcoming(now, sent):
 
 
 # ---------- KUNLIK NATIJALAR (har ertalab) ----------
-DAILY_HOUR = 6.5  # 06:30 Toshkent vaqti bilan (soat+daqiqa); 08:00 dagi "bugungi o'yinlar" ro'yxatidan keyin
+DAILY_HOUR = 6.5  # 06:30 Toshkent vaqti bilan (soat+daqiqa), "bugungi o'yinlar" ro'yxati bilan bir vaqtda
 FLAG_EMOJI = {"eng.1": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "esp.1": "🇪🇸", "ita.1": "🇮🇹", "ger.1": "🇩🇪", "fra.1": "🇫🇷", "por.1": "🇵🇹",
               "ita.coppa_italia": "🇮🇹", "esp.copa_del_rey": "🇪🇸", "eng.fa": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "eng.league_cup": "🏴󠁧󠁢󠁥󠁮󠁧󠁿",
               "ger.dfb_pokal": "🇩🇪", "fra.coupe_de_france": "🇫🇷", "por.taca.portugal": "🇵🇹",
