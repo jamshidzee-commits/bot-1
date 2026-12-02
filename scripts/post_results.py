@@ -1204,7 +1204,7 @@ def post_upcoming(now, sent):
 
 
 # ---------- KUNLIK NATIJALAR (har ertalab) ----------
-DAILY_HOUR = 9  # Toshkent vaqti bilan; 08:00 dagi "bugungi o'yinlar" ro'yxatidan keyin
+DAILY_HOUR = 6.5  # 06:30 Toshkent vaqti bilan (soat+daqiqa); 08:00 dagi "bugungi o'yinlar" ro'yxatidan keyin
 FLAG_EMOJI = {"eng.1": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "esp.1": "🇪🇸", "ita.1": "🇮🇹", "ger.1": "🇩🇪", "fra.1": "🇫🇷", "por.1": "🇵🇹",
               "ita.coppa_italia": "🇮🇹", "esp.copa_del_rey": "🇪🇸", "eng.fa": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "eng.league_cup": "🏴󠁧󠁢󠁥󠁮󠁧󠁿",
               "ger.dfb_pokal": "🇩🇪", "fra.coupe_de_france": "🇫🇷", "por.taca.portugal": "🇵🇹",
@@ -1260,7 +1260,7 @@ def post_daily_results(now, sent):
     key = f"daily-{now:%Y-%m-%d}"
     if TEST_MODE:
         key = None
-    elif now.hour < DAILY_HOUR or key in sent:
+    elif now.hour + now.minute / 60 < DAILY_HOUR or key in sent:
         return
     dates = [(now - timedelta(days=i)).strftime("%Y-%m-%d") for i in (2, 1, 0)]
     items, seen = [], set()
