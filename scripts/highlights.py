@@ -614,7 +614,8 @@ def is_football(n):
     if n["source"] == "sports.uz" or n["source"] in FOREIGN_FEEDS:
         return True
     text_ = (n["title"] + " " + n["desc"]).lower()
-    return any(w in text_ for w in FOOTBALL_WORDS)
+    # so'z boshidan mos kelsin (ichida "gol"/"real"/"liga" bo'lgan begona so'zlar o'tib ketmasin: siyosat va h.k.)
+    return any(re.search(r"(?<!\w)" + re.escape(w), text_) for w in FOOTBALL_WORDS)
 
 _SKIP_TAGS = {"script", "style", "nav", "footer", "header", "aside", "form", "noscript", "figure", "button"}
 
