@@ -767,6 +767,7 @@ def _offer(s, feeds, init_key, per_run, foreign):
     s[init_key] = True
     s["news_seen"] = seen[-2000:]
 
+<<<<<<< HEAD
 def _post_review(m_id, t, url, s):
     """Sharhni kanalga (va guruhga) yuboradi; xabar id larini qaytaradi (oldindan ko'rinishni keyin qayta tekshirish uchun)."""
     posted = []
@@ -791,11 +792,14 @@ def _refresh_previews(items):
            link_preview_options={"url": url, "prefer_large_media": True, "show_above_text": True})
         time.sleep(3)
 
+=======
+>>>>>>> 3b17684 (update state)
 def offer_new(s):
     now = datetime.now(TASHKENT)
     resolve_channels(s)
     videos = s.setdefault("videos", {})
     sent = 0
+<<<<<<< HEAD
     refresh = []
     # Qo'lda qayta yuborish: state["repost"] = [match_id, ...] — oldindan ko'rinishi chiqmay qolgan sharhlar
     for mid_ in list(s.pop("repost", []) or []):
@@ -808,6 +812,8 @@ def offer_new(s):
         if posted:
             refresh += [(c, i, send_news_text(t, url), url) for c, i in posted]
             time.sleep(8)
+=======
+>>>>>>> 3b17684 (update state)
     for m in finished_matches():
         if TEST and sent >= 2:
             break
@@ -826,6 +832,7 @@ def offer_new(s):
             continue
         t = text(m, url)
         # Tasdiqsiz: sharh to'g'ridan-to'g'ri kanalga (va guruhga) chiqadi, video Telegramning o'zida o'ynaydi
+<<<<<<< HEAD
         posted = _post_review(m["id"], t, url, s)
         if not posted:
             continue  # keyingi ishga tushirishda qayta uriniladi
@@ -847,6 +854,16 @@ def text_from_offer(t):
 def send_news_text(t, url):
     """send_news yuboradigan aniq matn (ko'rinmas havola bilan)."""
     return f'<a href="{html.escape(url)}">&#8203;</a>' + t if url not in t else t
+=======
+        r = send_news(CHANNEL_ID, t, url)
+        if not r.get("ok"):
+            continue  # keyingi ishga tushirishda qayta uriniladi
+        if GROUP_ID:
+            send_news(GROUP_ID, t, url)
+        videos[m["id"]] = url  # jadvallarda "Obzor" havolasi sifatida ham ishlatiladi
+        s["offered"][m["id"]] = {"text": t, "video": url, "done": "published"}
+        sent += 1
+>>>>>>> 3b17684 (update state)
 
 if __name__ == "__main__":
     import traceback
