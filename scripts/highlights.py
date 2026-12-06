@@ -767,19 +767,32 @@ def _offer(s, feeds, init_key, per_run, foreign):
     s[init_key] = True
     s["news_seen"] = seen[-2000:]
 
-def _post_review(m_id, t, url, s):
-    """Sharhni kanalga (va guruhga) yuboradi; xabar id larini qaytaradi (oldindan ko'rinishni keyin qayta tekshirish uchun)."""
-    posted = []
-    r = send_news(CHANNEL_ID, t, url)
-    if not r.get("ok"):
-        return None
-    posted.append((CHANNEL_ID, r["result"]["message_id"]))
-    if GROUP_ID:
-        time.sleep(5)  # ketma-ket yuborilsa Telegram ba'zan YouTube kartochkasini qurmaydi
-        g = send_news(GROUP_ID, t, url)
-        if g.get("ok"):
-            posted.append((GROUP_ID, g["result"]["message_id"]))
-    return posted
+_chan_user = {}
+def _channel_username():
+    """Kanal @username (t.me orqali oldindan ko'rinishni tekshirish uchun)."""
+    if "u" not in _chan_user:
+        u = ""
+        try:
+            u = (tg("getChat", chat_id=CHANNEL_ID).get("result") or {}).get("username", "") or ""
+        except Exception as e:
+            print("getChat xato:", e)
+        _chan_user["u"] = u
+    return _chan_user["u"]
+
+def _has_preview(mid):
+    """Kanal ommaviy bo'lsa — t.me orqali xabarda havola kartochkasi (video) bor-yo'qligini tekshiradi.
+    Tekshirib bo'lmasa True qaytaradi (keraksiz qayta yuborishlar bo'lmasin)."""
+    u = _channel_username()
+    if not u:
+        return True
+    try:
+        r = requests.get(f"https://t.me/{u}/{mid}?embed=1&mode=tme", timeout=20)
+        if r.status_code != 200 or "tgme_widget_message" not in r.text:
+            return True
+        return "link_preview" in r.text
+    except Exception as e:
+        print("PREVIEW CHECK xato:", e)
+        return True
 
 def alt_url(url):
     """Telegram muvaffaqiyatsiz YouTube natijasini URL bo'yicha eslab qoladi (negativ kesh).
@@ -789,33 +802,48 @@ def alt_url(url):
         return url
     return f"https://youtu.be/{m.group(1)}?si={hashlib.md5((url + str(time.time())).encode()).hexdigest()[:12]}"
 
-def _refresh_previews(items):
-    """Telegram ba'zan bir vaqtda ko'p YouTube havolasi kelganda video kartochkasini qurmay qoladi (faqat matn).
-    Xabarni (ko'rinmas belgini almashtirib) tahrirlash Telegramni kartochkani qayta qurishga majbur qiladi."""
-    time.sleep(20)
-    for chat, mid, t, url in items:
-        u2 = alt_url(url)
-        t2 = t.replace(html.escape(url), html.escape(u2), 1).replace("&#8203;", "&#8288;", 1)
-        tg("editMessageText", chat_id=chat, message_id=mid, text=t2, parse_mode="HTML",
-           link_preview_options={"url": u2, "prefer_large_media": True, "show_above_text": True})
-        time.sleep(3)
+def _post_review(m_id, t, url, s):
+    """Sharhni kanalga yuboradi va video kartochkasi chiqqanini tekshiradi: chiqmasa xabarni o'chirib,
+    boshqa ko'rinishdagi havola bilan qayta yuboradi (3 martagacha). Keyin guruhga."""
+    cur = url
+    mid = None
+    for attempt in range(3):
+        r = send_news(CHANNEL_ID, t, cur)
+        if not r.get("ok"):
+            return None
+        mid = r["result"]["message_id"]
+        time.sleep(12)
+        if _has_preview(mid):
+            break
+        print("PREVIEW YO'Q, qayta uriniladi:", m_id, attempt + 1)
+        if attempt < 2:
+            tg("deleteMessage", chat_id=CHANNEL_ID, message_id=mid)
+            cur = alt_url(url)
+            time.sleep(5)
+    posted = [(CHANNEL_ID, mid)]
+    if GROUP_ID:
+        g = send_news(GROUP_ID, t, cur)
+        if g.get("ok"):
+            posted.append((GROUP_ID, g["result"]["message_id"]))
+    return posted
 
 def offer_new(s):
     now = datetime.now(TASHKENT)
     resolve_channels(s)
     videos = s.setdefault("videos", {})
     sent = 0
-    refresh = []
+    # Qo'lda o'chirish: state["delete_msgs"] = [message_id, ...] — oldindan ko'rinishi chiqmagan eski postlar
+    for mid_ in list(s.pop("delete_msgs", []) or []):
+        tg("deleteMessage", chat_id=CHANNEL_ID, message_id=mid_)
     # Qo'lda qayta yuborish: state["repost"] = [match_id, ...] — oldindan ko'rinishi chiqmay qolgan sharhlar
     for mid_ in list(s.pop("repost", []) or []):
         o = s["offered"].get(mid_)
         if not o or not o.get("video"):
             continue
-        url = alt_url(o["video"])  # yangi URL: Telegram avvalgi muvaffaqiyatsiz keshdan foydalanmasin
+        url = o["video"]
         t = text_from_offer(o["text"])
         posted = _post_review(mid_, t, url, s)
         if posted:
-            refresh += [(c, i, send_news_text(t, url), url) for c, i in posted]
             time.sleep(8)
     for m in finished_matches():
         if TEST and sent >= 2:
@@ -838,16 +866,10 @@ def offer_new(s):
         posted = _post_review(m["id"], t, url, s)
         if not posted:
             continue  # keyingi ishga tushirishda qayta uriniladi
-        refresh += [(c, i, send_news_text(t, url), url) for c, i in posted]
         videos[m["id"]] = url  # jadvallarda "Obzor" havolasi sifatida ham ishlatiladi
         s["offered"][m["id"]] = {"text": t, "video": url, "done": "published"}
         sent += 1
         time.sleep(8)  # sharhlar orasida pauza: hammasi bir soniyada chiqmasin
-    if refresh:
-        try:
-            _refresh_previews(refresh)
-        except Exception as e:
-            print("REFRESH PREVIEW xato:", e)
 
 def text_from_offer(t):
     """Saqlangan matndan ko'rinmas havolani olib tashlaydi (send_news uni o'zi qo'shadi)."""
