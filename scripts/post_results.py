@@ -1208,7 +1208,7 @@ def post_upcoming(now, sent):
 # ---------- QARSHILIK: katta jamoalar o'yini + ovoz berish ----------
 TOP5 = ('eng.1', 'esp.1', 'ita.1', 'ger.1', 'fra.1')
 VS_HOUR = 19  # Toshkent vaqti bilan shu soatdan boshlab e'lon qilinadi
-VS_MAX = 6  # kuniga ko'pi bilan nechta "qarshilik" posti
+VS_PER_LEAGUE = 6  # har bir top-5 chempionatdan kuniga ko'pi bilan nechta "qarshilik" posti
 
 
 def make_vs_card(label, m):
@@ -1267,7 +1267,7 @@ def vs_score(code, m):
 
 
 def post_vs(now, sent):
-    """Kunning eng muhim o'yinlari (katta klublar, Chempionlar ligasi): rasm + ovoz berish. Kuniga ko'pi bilan VS_MAX ta."""
+    """Kunning eng muhim o'yinlari (katta klublar, Chempionlar ligasi): rasm + ovoz berish. Har bir top-5 chempionatdan ko'pi bilan VS_PER_LEAGUE ta."""
     # 19:00 dan keyin (tungi 06:00 gacha) — "futbol kuni" oynasi: hozirdan keyingi 06:00 gacha bo'lgan o'yinlar
     if not TEST_MODE and 6 <= now.hour < VS_HOUR:
         return
@@ -1289,12 +1289,19 @@ def post_vs(now, sent):
                 # ChL: kamida bitta katta klub; top-5 chempionat: kamida bitta katta klub (ikkalasi bo'lsa — yuqori o'rin)
                 if code == "uefa.champions" and sc >= 2 or code in TOP5 and sc >= 1:
                     cands.append((sc, label, code, m))
-    posted = sum(1 for k in sent if k.startswith(f"vs-{fday}-"))
     cands.sort(key=lambda x: (-x[0], x[3]["dt"]))
-    print("VS CANDIDATES:", len(cands))
+    per_code = {}  # har bir chempionatdan ko'pi bilan VS_PER_LEAGUE ta (ChL — hammasi, kamida bitta katta klub bilan)
+    picked = []
     for sc, label, code, m in cands:
+        if code != "uefa.champions" and per_code.get(code, 0) >= VS_PER_LEAGUE:
+            continue
+        per_code[code] = per_code.get(code, 0) + 1
+        picked.append((sc, label, code, m))
+    picked.sort(key=lambda x: x[3]["dt"])
+    print("VS CANDIDATES:", len(cands), "PICKED:", len(picked))
+    for sc, label, code, m in picked:
         key = f"vs-{fday}-{m['id']}"
-        if (key in sent and not TEST_MODE) or posted >= VS_MAX:
+        if key in sent and not TEST_MODE:
             continue
         cap = f"⚔️ <b>{m['home']} — {m['away']}</b>\n🕐 {m['dt']:%H:%M} (Toshkent) · {league_title(label)}\n\nKimni qo'llab-quvvatlaysiz? Ovoz bering 👇"
         ids = send_photo(make_vs_card(label, m), cap)
@@ -1305,7 +1312,6 @@ def post_vs(now, sent):
                 _send_poll_to(chat, q, opts)
             if not TEST_MODE:
                 sent.add(key)
-            posted += 1
             time.sleep(3.5)
         if TEST_MODE:
             break
