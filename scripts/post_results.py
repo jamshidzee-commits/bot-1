@@ -1206,6 +1206,7 @@ def post_upcoming(now, sent):
 
 
 # ---------- QARSHILIK: katta jamoalar o'yini + ovoz berish ----------
+TOP5 = ('eng.1', 'esp.1', 'ita.1', 'ger.1', 'fra.1')
 VS_HOUR = 19  # Toshkent vaqti bilan shu soatdan boshlab e'lon qilinadi
 VS_MAX = 6  # kuniga ko'pi bilan nechta "qarshilik" posti
 
@@ -1285,7 +1286,8 @@ def post_vs(now, sent):
                     continue
                 seen.add(m["id"])
                 sc = vs_score(code, m)
-                if sc >= 3 or (code == "uefa.champions" and sc >= 2):  # ikkala jamoa top yoki ChL da kamida bittasi
+                # ChL: kamida bitta katta klub; top-5 chempionat: kamida bitta katta klub (ikkalasi bo'lsa — yuqori o'rin)
+                if code == "uefa.champions" and sc >= 2 or code in TOP5 and sc >= 1:
                     cands.append((sc, label, code, m))
     posted = sum(1 for k in sent if k.startswith(f"vs-{fday}-"))
     cands.sort(key=lambda x: (-x[0], x[3]["dt"]))
