@@ -1288,7 +1288,7 @@ def post_vs(now, sent):
                 seen.add(m["id"])
                 sc = vs_score(code, m)
                 # ChL: kamida bitta katta klub; top-5 chempionat: kamida bitta katta klub (ikkalasi bo'lsa — yuqori o'rin)
-                if code == "uefa.champions" and sc >= 2 or code in TOP5 and sc >= 1:
+                if code == "uefa.champions" or code in TOP5 and sc >= 1:
                     cands.append((sc, label, code, m))
     cands.sort(key=lambda x: (-x[0], x[3]["dt"]))
     per_code = {}  # har bir chempionatdan ko'pi bilan VS_PER_LEAGUE ta (ChL — hammasi, kamida bitta katta klub bilan)
