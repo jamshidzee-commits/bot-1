@@ -1207,7 +1207,7 @@ def post_upcoming(now, sent):
 
 # ---------- QARSHILIK: katta jamoalar o'yini + ovoz berish ----------
 VS_HOUR = 19  # Toshkent vaqti bilan shu soatdan boshlab e'lon qilinadi
-VS_MAX = 3  # kuniga ko'pi bilan nechta "qarshilik" posti
+VS_MAX = 6  # kuniga ko'pi bilan nechta "qarshilik" posti
 
 
 def make_vs_card(label, m):
