@@ -1208,6 +1208,7 @@ def post_upcoming(now, sent):
 # ---------- QARSHILIK: katta jamoalar o'yini + ovoz berish ----------
 TOP5 = ('eng.1', 'esp.1', 'ita.1', 'ger.1', 'fra.1')
 VS_HOUR = 19  # Toshkent vaqti bilan shu soatdan boshlab e'lon qilinadi
+VS_LIMITS = {'ger.1': 4, 'fra.1': 4}  # Germaniya va Fransiyadan — 4 tadan
 VS_PER_LEAGUE = 6  # har bir top-5 chempionatdan kuniga ko'pi bilan nechta "qarshilik" posti
 
 
@@ -1293,7 +1294,7 @@ def post_vs(now, sent):
     per_code = {}  # har bir chempionatdan ko'pi bilan VS_PER_LEAGUE ta (ChL — hammasi, kamida bitta katta klub bilan)
     picked = []
     for sc, label, code, m in cands:
-        if code != "uefa.champions" and per_code.get(code, 0) >= VS_PER_LEAGUE:
+        if code != "uefa.champions" and per_code.get(code, 0) >= VS_LIMITS.get(code, VS_PER_LEAGUE):
             continue
         per_code[code] = per_code.get(code, 0) + 1
         picked.append((sc, label, code, m))
