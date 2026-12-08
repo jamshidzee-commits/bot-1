@@ -699,8 +699,9 @@ def _clash_bg(m, H, top_zone):
     return img
 
 
-CARD_ROWS = 5  # har tomonda ko'pi bilan 5 ta voqea (qolgani "+N")
-CARD_H = 640 + (70 + CARD_ROWS * 46 + 20 + 30) + (130 + 30) + 170  # = 1320: kartochkaning doimiy balandligi
+CARD_ROWS = 10  # har tomonda ko'pi bilan 10 ta voqea (qolgani "+N"); panel kerak bo'lsa pastga cho'ziladi
+MIN_ROWS = 5
+CARD_H = 640 + (70 + MIN_ROWS * 46 + 20 + 30) + (130 + 30) + 170  # = 1320: kartochkaning eng kichik balandligi
 
 
 def make_result_card(label, m, live=None):
