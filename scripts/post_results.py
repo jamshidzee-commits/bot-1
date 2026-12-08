@@ -1204,6 +1204,108 @@ def post_upcoming(now, sent):
         sent.add(key)
 
 
+
+# ---------- QARSHILIK: katta jamoalar o'yini + ovoz berish ----------
+VS_MAX = 3  # kuniga ko'pi bilan nechta "qarshilik" posti
+
+
+def make_vs_card(label, m):
+    """Yaqinlashayotgan katta o'yin: ikki jamoa qarama-qarshiligi, "VS", o'yin vaqti va ovoz berishga chaqiriq."""
+    H, top_zone = 1080, 1080
+    img = _clash_bg(m, H, top_zone)
+    d = ImageDraw.Draw(img, "RGBA")
+    if not paste_logo(img, 90, 73, 76):
+        d.ellipse((55, 38, 125, 108), fill=(10, 72, 112, 150), outline=(70, 185, 240, 230), width=3)
+        d.text((90, 73), "F", font=F(38, True), fill=(255, 255, 255, 255), anchor="mm")
+    d.text((148, 56), "FUTBOL OLAMI", font=F(38, True), fill=(245, 250, 255, 255), anchor="lm")
+    d.text((148, 94), "Futbol haqida hammasi!", font=F(21), fill=(150, 215, 250, 255), anchor="lm")
+    img.alpha_composite(make_flag(LEAGUE_CODE.get(label)), (55, 140))
+    d = ImageDraw.Draw(img, "RGBA")
+    d.text((130, 160), league_title(label), font=F(30, True), fill=(250, 252, 255, 255), anchor="lm")
+    dt = m["dt"]
+    d.text((W - 55, 160), f"{dt.strftime('%d.%m.%Y')} · {DAYS[dt.weekday()]}", font=F(24), fill=(200, 225, 240, 255), anchor="rm")
+    d.rounded_rectangle((250, 215, 830, 275), 30, fill=(0, 0, 0, 150), outline=(255, 205, 70, 255), width=3)
+    d.text((540, 245), f"BOSHLANISH: {dt.strftime('%H:%M')} (Toshkent)", font=F(28, True), fill=(255, 215, 90, 255), anchor="mm")
+    for url, cx, nm in ((m["home_logo"], 230, m["home"]), (m["away_logo"], 850, m["away"])):
+        lg = get_logo(url, 300)
+        d.ellipse((cx - 170, 340, cx + 170, 680), fill=(5, 16, 29, 150), outline=(255, 255, 255, 80), width=4)
+        if lg:
+            img.alpha_composite(lg, (int(cx - lg.width / 2), int(510 - lg.height / 2)))
+        else:
+            d.text((cx, 510), _initials(nm), font=F(96, True), fill=(220, 235, 245, 255), anchor="mm")
+    d = ImageDraw.Draw(img, "RGBA")
+    d.text((540, 510), "VS", font=F(110, True), fill=(255, 255, 255, 255), anchor="mm", stroke_width=6, stroke_fill=(0, 0, 0, 200))
+    hn, hf = fit_text(d, m["home"], 440, 42, 24)
+    an, af = fit_text(d, m["away"], 440, 42, 24)
+    d.text((230, 730), hn, font=hf, fill=(255, 255, 255, 255), anchor="mm")
+    d.text((850, 730), an, font=af, fill=(255, 255, 255, 255), anchor="mm")
+    d.rounded_rectangle((60, 810, W - 60, 930), 30, fill=(4, 12, 22, 190), outline=(255, 255, 255, 70), width=2)
+    d.text((540, 850), "KIM G'ALABA QOZONADI?", font=F(40, True), fill=(255, 255, 255, 255), anchor="mm")
+    d.text((540, 900), "Pastdagi ovoz berishda fikringizni bildiring", font=F(26), fill=(160, 220, 255, 255), anchor="mm")
+    d.line((60, 975, W - 60, 975), fill=(255, 255, 255, 120), width=2)
+    d.text((70, 1020), "Futbol bizni birlashtiradi!", font=F(30, True), fill=(255, 255, 255, 255), anchor="lm")
+    tag = channel_info()[1]
+    if tag:
+        d.text((W - 70, 1020), tag, font=F(28, True), fill=(95, 200, 255, 255), anchor="rm")
+    return img.convert("RGB")
+
+
+def _send_poll_to(chat_id, question, options):
+    r = requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPoll",
+                      json={"chat_id": chat_id, "question": question[:300], "options": [o[:100] for o in options],
+                            "is_anonymous": True, "allows_multiple_answers": False}, timeout=30)
+    print("POLL", chat_id, ":", r.status_code, r.text[:150])
+    return r.ok
+
+
+def vs_score(code, m):
+    forms = _name_forms(m["home"], m["away"])
+    tops = sum(1 for n in forms if n in TOP_CLUBS)
+    return (2 if code == "uefa.champions" else 0) + tops
+
+
+def post_vs(now, sent):
+    """Kunning eng muhim o'yinlari (katta klublar, Chempionlar ligasi): rasm + ovoz berish. Kuniga ko'pi bilan VS_MAX ta."""
+    if not TEST_MODE and now.hour + now.minute / 60 < 6.5:
+        return
+    end_ = (now + timedelta(days=1)).replace(hour=6, minute=0, second=0, microsecond=0)
+    dates = [(now + timedelta(days=i)).strftime("%Y-%m-%d") for i in (-1, 0, 1)]
+    cands, seen = [], set()
+    for code, label in LEAGUES.items():
+        for d_ in dates:
+            for ev in get_events(code, d_):
+                try:
+                    m = parse_event(ev, upcoming=True)
+                except Exception:
+                    continue
+                if not m or m["id"] in seen or not (now <= m["dt"] < end_) or not league_ok(code, m):
+                    continue
+                seen.add(m["id"])
+                sc = vs_score(code, m)
+                if sc >= 3 or (code == "uefa.champions" and sc >= 2):  # ikkala jamoa top yoki ChL da kamida bittasi
+                    cands.append((sc, label, code, m))
+    posted = sum(1 for k in sent if k.startswith(f"vs-{now:%Y-%m-%d}-"))
+    cands.sort(key=lambda x: (-x[0], x[3]["dt"]))
+    print("VS CANDIDATES:", len(cands))
+    for sc, label, code, m in cands:
+        key = f"vs-{now:%Y-%m-%d}-{m['id']}"
+        if (key in sent and not TEST_MODE) or posted >= VS_MAX:
+            continue
+        cap = f"⚔️ <b>{m['home']} — {m['away']}</b>\n🕐 {m['dt']:%H:%M} (Toshkent) · {league_title(label)}\n\nKimni qo'llab-quvvatlaysiz? Ovoz bering 👇"
+        ids = send_photo(make_vs_card(label, m), cap)
+        if ids:
+            q = "Kimni qo'llab-quvvatlaysiz?"
+            opts = [m["home"], m["away"], "Farqi yo'q"]
+            for chat in ids:
+                _send_poll_to(chat, q, opts)
+            if not TEST_MODE:
+                sent.add(key)
+            posted += 1
+            time.sleep(3.5)
+        if TEST_MODE:
+            break
+
+
 # ---------- KUNLIK NATIJALAR (har ertalab) ----------
 DAILY_HOUR = 6.5  # 06:30 Toshkent vaqti bilan (soat+daqiqa), "bugungi o'yinlar" ro'yxati bilan bir vaqtda
 FLAG_EMOJI = {"eng.1": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "esp.1": "🇪🇸", "ita.1": "🇮🇹", "ger.1": "🇩🇪", "fra.1": "🇫🇷", "por.1": "🇵🇹",
@@ -1291,6 +1393,10 @@ def main():
     cards = load_cards()
     post_finished(now, sent, cards)
     post_upcoming(now, sent)
+    try:
+        post_vs(now, sent)
+    except Exception as e:
+        print("VS ERROR", e)
     post_daily_results(now, sent)
     post_lineups(now, sent)
     try:
