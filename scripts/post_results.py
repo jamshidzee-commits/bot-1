@@ -1206,6 +1206,7 @@ def post_upcoming(now, sent):
 
 
 # ---------- QARSHILIK: katta jamoalar o'yini + ovoz berish ----------
+VS_HOUR = 19  # Toshkent vaqti bilan shu soatdan boshlab e'lon qilinadi
 VS_MAX = 3  # kuniga ko'pi bilan nechta "qarshilik" posti
 
 
@@ -1266,9 +1267,11 @@ def vs_score(code, m):
 
 def post_vs(now, sent):
     """Kunning eng muhim o'yinlari (katta klublar, Chempionlar ligasi): rasm + ovoz berish. Kuniga ko'pi bilan VS_MAX ta."""
-    if not TEST_MODE and now.hour + now.minute / 60 < 6.5:
+    # 19:00 dan keyin (tungi 06:00 gacha) — "futbol kuni" oynasi: hozirdan keyingi 06:00 gacha bo'lgan o'yinlar
+    if not TEST_MODE and 6 <= now.hour < VS_HOUR:
         return
-    end_ = (now + timedelta(days=1)).replace(hour=6, minute=0, second=0, microsecond=0)
+    end_ = (now if now.hour < 6 else now + timedelta(days=1)).replace(hour=6, minute=0, second=0, microsecond=0)
+    fday = (now - timedelta(hours=6)).strftime("%Y-%m-%d")
     dates = [(now + timedelta(days=i)).strftime("%Y-%m-%d") for i in (-1, 0, 1)]
     cands, seen = [], set()
     for code, label in LEAGUES.items():
@@ -1284,11 +1287,11 @@ def post_vs(now, sent):
                 sc = vs_score(code, m)
                 if sc >= 3 or (code == "uefa.champions" and sc >= 2):  # ikkala jamoa top yoki ChL da kamida bittasi
                     cands.append((sc, label, code, m))
-    posted = sum(1 for k in sent if k.startswith(f"vs-{now:%Y-%m-%d}-"))
+    posted = sum(1 for k in sent if k.startswith(f"vs-{fday}-"))
     cands.sort(key=lambda x: (-x[0], x[3]["dt"]))
     print("VS CANDIDATES:", len(cands))
     for sc, label, code, m in cands:
-        key = f"vs-{now:%Y-%m-%d}-{m['id']}"
+        key = f"vs-{fday}-{m['id']}"
         if (key in sent and not TEST_MODE) or posted >= VS_MAX:
             continue
         cap = f"⚔️ <b>{m['home']} — {m['away']}</b>\n🕐 {m['dt']:%H:%M} (Toshkent) · {league_title(label)}\n\nKimni qo'llab-quvvatlaysiz? Ovoz bering 👇"
