@@ -4,6 +4,8 @@ Tur tugagan deb hisoblanadi: oxirgi 30 soat ichida o'yinlar tugagan, hozir o'yin
 keyingi 40 soat ichida shu ligada o'yin yo'q. Har tur uchun bir marta, bir ishga tushishda bitta liga.
 """
 import html
+import os
+import time
 import requests
 from datetime import timedelta
 
@@ -540,6 +542,31 @@ def post_tables(now, sent):
                 sent.add(pkey); sent.add(hk)
                 _lead(code, now, sent)
         return
+
+
+def post_forced(now, sent):
+    """Qo'lda buyurtma: force_post.txt dagi qatorlar "<chempionat kodi> <YYYYMMDD>" — shu kuni jadval + bombardirlar yuboriladi (bir marta)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "force_post.txt")
+    if not os.path.exists(path):
+        return
+    for line in open(path, encoding="utf-8").read().splitlines():
+        parts = line.split()
+        if len(parts) != 2 or parts[1] != now.strftime("%Y%m%d") or parts[0] not in TITLES:
+            continue
+        code = parts[0]
+        key = f"force-{code}-{parts[1]}"
+        if key in sent:
+            continue
+        rows = fetch_table(code)
+        if len(rows) < 8:
+            print("FORCE: jadval topilmadi", code)
+            continue
+        sub = "LIGA BOSQICHI JADVALI" if code.startswith("uefa.") else "TURNIR JADVALI"
+        print("FORCE TABLE:", code)
+        if not TEST_MODE and send_photo(make_table_image(code, rows, now, sub_text=sub), caption(code, partial=True)):
+            sent.add(key)
+            time.sleep(3.5)
+            post_leaders(code, now)
 
 
 def group_title(group):
