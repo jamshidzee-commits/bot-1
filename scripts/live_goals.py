@@ -281,6 +281,46 @@ def process_live(label, ev, state, code=None):
         rec["generic"] += total - accounted  # eski gollar — jim o'tamiz
 
 
+TOP5_LEAGUES = ("eng.1", "esp.1", "ita.1", "ger.1", "fra.1")
+STANDINGS_URL = "https://site.api.espn.com/apis/v2/sports/soccer/{code}/standings"
+
+
+def top5_club_ids(state):
+    """Top-5 chempionat klublarining ESPN id lari (sutkada bir marta yangilanadi). Online natijalar faqat shu klublar uchun."""
+    c = state.get("top5")
+    if c and time.time() - c.get("ts", 0) < 86400 and len(c.get("ids", [])) >= 80:
+        return set(c["ids"])
+    ids = set()
+    for code in TOP5_LEAGUES:
+        try:
+            r = requests.get(STANDINGS_URL.format(code=code), timeout=30)
+            r.raise_for_status()
+            for ch in r.json().get("children", []):
+                for en in ch.get("standings", {}).get("entries", []):
+                    tid = str(en.get("team", {}).get("id", ""))
+                    if tid:
+                        ids.add(tid)
+        except Exception as e:
+            print("TOP5 IDS ERROR", code, e)
+    if len(ids) >= 80:
+        state["top5"] = {"ts": time.time(), "ids": sorted(ids)}
+    elif c:
+        return set(c["ids"])
+    return ids
+
+
+def live_allowed(code, ev, state):
+    """Online (gol/qizil kartochka/penalti) faqat top-5 chempionat o'yinlari va top-5 klublar ishtirok etgan kubok o'yinlari uchun.
+    Qolganlari uchun faqat o'yin tugagach yakuniy natija yuboriladi."""
+    if code in TOP5_LEAGUES:
+        return True
+    ids = top5_club_ids(state)
+    if not ids:
+        return True  # ro'yxat olinmasa — avvalgidek ishlayveradi
+    h, a = team_ids(ev)
+    return h in ids or a in ids
+
+
 def main():
     now = datetime.now(TASHKENT)
     state = load_state()
@@ -303,7 +343,7 @@ def main():
             mins = (b["dt"] - now).total_seconds() / 60
             if b["state"] == "in" or (b["state"] == "pre" and 0 <= mins <= 30):
                 watch.add((code, d))
-            if b["state"] == "in":
+            if b["state"] == "in" and live_allowed(code, ev, state):
                 try:
                     process_live(LEAGUES[code], ev, state, code)
                 except Exception as e:
