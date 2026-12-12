@@ -1403,25 +1403,35 @@ def main():
     now = datetime.now(TASHKENT)
     sent = load_sent()
     cards = load_cards()
-    post_finished(now, sent, cards)
-    post_upcoming(now, sent)
-    try:
-        post_vs(now, sent)
-    except Exception as e:
-        print("VS ERROR", e)
-    post_daily_results(now, sent)
-    post_lineups(now, sent)
-    try:
+
+    def step(name, fn):
+        # bitta bosqich xato bersa ham qolganlari ishlasin va "yuborilgan" belgilari yo'qolmasin (aks holda postlar takrorlanadi)
+        try:
+            fn()
+        except Exception as e:
+            print(f"{name} ERROR:", repr(e))
+
+    def tables():
         from standings import post_tables, post_group_tables, post_forced
-        post_group_tables(now, sent)
-        post_tables(now, sent)
-        post_forced(now, sent)
-    except Exception as e:
-        print("TABLE ERROR", e)
-    if not TEST_MODE:
-        update_cards(cards)
-        save_sent(sent)
-        save_cards(cards)
+        step("GROUP TABLES", lambda: post_group_tables(now, sent))
+        step("TABLES", lambda: post_tables(now, sent))
+        step("FORCED", lambda: post_forced(now, sent))
+
+    try:
+        step("FINISHED", lambda: post_finished(now, sent, cards))
+        step("UPCOMING", lambda: post_upcoming(now, sent))
+        step("VS", lambda: post_vs(now, sent))
+        step("DAILY", lambda: post_daily_results(now, sent))
+        step("LINEUPS", lambda: post_lineups(now, sent))
+        step("STANDINGS", tables)
+    finally:
+        if not TEST_MODE:
+            try:
+                update_cards(cards)
+            except Exception as e:
+                print("UPDATE CARDS ERROR:", repr(e))
+            save_sent(sent)
+            save_cards(cards)
 
 
 if __name__ == "__main__":
