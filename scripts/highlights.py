@@ -680,12 +680,12 @@ def _channel_footer():
         link = ""
     return f'👉 <a href="{html.escape(link)}">FUTBOL OLAMI</a> 👈' if link else "<b>FUTBOL OLAMI</b>"
 
-MAX_BODY = 330  # qisqa yangilik: sarlavha + 1-2 gap
+MAX_BODY = 450  # shundan uzun yangiliklar umuman yuborilmaydi
 
 def news_text(n):
     """Butun yangilik matni Telegramning o'zida (saytga havolasiz). Qaytaradi: (matn, rasm_url)."""
     body, image = n.get("full") or "", n.get("image") or ""
-    if len(body) < 120:  # RSS'da qisqa — sahifadan to'liq matnni olamiz
+    if len(body) < 80:  # RSS'da qisqa — sahifadan to'liq matnni olamiz
         page, pimg = fetch_article(n["link"])
         if len(page) > len(body):
             body = lotin(page) if re.search(r"[А-Яа-яЎўҚқҒғҲҳ]", page) else page
@@ -695,11 +695,9 @@ def news_text(n):
     paras = [x.strip() for x in body.split("\n\n") if x.strip()]
     if paras and paras[0].strip().lower() == n["title"].strip().lower():
         paras = paras[1:]
-    lead = " ".join(paras[:2]).strip()
-    if len(lead) > MAX_BODY:  # gap chegarasida kesamiz
-        cut = lead[:MAX_BODY]
-        i = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
-        lead = cut[:i + 1] if i > 120 else cut.rsplit(" ", 1)[0] + "…"
+    lead = "\n\n".join(paras).strip()
+    if len(lead) > MAX_BODY:  # uzun yangilik — o'tkazib yuboriladi (kesilmaydi)
+        return None, ""
     paras = [lead] if lead else []
     text = f"📰 <b>{html.escape(n['title'], quote=False)}</b>\n\n"
     if paras:
@@ -756,6 +754,9 @@ def _offer(s, feeds, init_key, per_run, foreign):
         if foreign:
             n["title"], n["desc"] = tarjima(n["title"]), tarjima(n["desc"])
         t, image = news_text(n)
+        if t is None:  # uzun — tashlamaymiz, o'tkazib yuboramiz
+            seen.append(n["key"])
+            continue
         send_news(ADMIN_ID, t, image,
                   reply_markup={"inline_keyboard": [[{"text": "✅ Kanalga", "callback_data": f"pub:{n['key']}"},
                                                      {"text": "❌ Kerak emas", "callback_data": f"skip:{n['key']}"}]]})
