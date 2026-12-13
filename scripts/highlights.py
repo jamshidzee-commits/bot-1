@@ -680,30 +680,27 @@ def _channel_footer():
         link = ""
     return f'👉 <a href="{html.escape(link)}">FUTBOL OLAMI</a> 👈' if link else "<b>FUTBOL OLAMI</b>"
 
-MAX_BODY = 3300  # Telegram: xabar 4096 belgigacha
+MAX_BODY = 330  # qisqa yangilik: sarlavha + 1-2 gap
 
 def news_text(n):
     """Butun yangilik matni Telegramning o'zida (saytga havolasiz). Qaytaradi: (matn, rasm_url)."""
     body, image = n.get("full") or "", n.get("image") or ""
-    if len(body) < 300:  # RSS'da qisqa — sahifadan to'liq matnni olamiz
+    if len(body) < 120:  # RSS'da qisqa — sahifadan to'liq matnni olamiz
         page, pimg = fetch_article(n["link"])
         if len(page) > len(body):
             body = lotin(page) if re.search(r"[А-Яа-яЎўҚқҒғҲҳ]", page) else page
         image = image or pimg
     if len(body) < 80:
         body = n["desc"] or body
-    paras, total = [], 0
-    for para in [x.strip() for x in body.split("\n\n") if x.strip()]:
-        if paras and para.strip() == paras[-1]:
-            continue
-        if total + len(para) > MAX_BODY:
-            if not paras:
-                paras.append(para[:MAX_BODY].rsplit(" ", 1)[0] + "…")
-            break
-        paras.append(para)
-        total += len(para)
+    paras = [x.strip() for x in body.split("\n\n") if x.strip()]
     if paras and paras[0].strip().lower() == n["title"].strip().lower():
         paras = paras[1:]
+    lead = " ".join(paras[:2]).strip()
+    if len(lead) > MAX_BODY:  # gap chegarasida kesamiz
+        cut = lead[:MAX_BODY]
+        i = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+        lead = cut[:i + 1] if i > 120 else cut.rsplit(" ", 1)[0] + "…"
+    paras = [lead] if lead else []
     text = f"📰 <b>{html.escape(n['title'], quote=False)}</b>\n\n"
     if paras:
         text += "\n\n".join(html.escape(x, quote=False) for x in paras) + "\n\n"
