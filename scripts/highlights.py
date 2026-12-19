@@ -739,16 +739,17 @@ def is_transfer(n):
 LOGO_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "logo.png")
 
 def watermark(img_bytes):
-    """Rasm tepasiga markazda kichik kanal emblemasi qo'yadi. JPEG baytlarini qaytaradi."""
+    """Rasm yuqori o'ng burchagiga kichik kanal emblemasi qo'yadi. JPEG baytlarini qaytaradi."""
     from io import BytesIO
     from PIL import Image
     im = Image.open(BytesIO(img_bytes)).convert("RGB")
     if im.width > 1600:
         im = im.resize((1600, int(im.height * 1600 / im.width)))
     logo = Image.open(LOGO_PATH).convert("RGBA")
-    size = max(64, int(im.width * 0.14))
+    size = max(48, int(im.width * 0.09))
     logo = logo.resize((size, size), Image.LANCZOS)
-    im.paste(logo, ((im.width - size) // 2, max(12, int(im.width * 0.02))), logo)
+    m = max(10, int(im.width * 0.02))
+    im.paste(logo, (im.width - size - m, m), logo)
     out = BytesIO(); im.save(out, "JPEG", quality=90)
     return out.getvalue()
 
