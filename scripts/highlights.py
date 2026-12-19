@@ -491,7 +491,7 @@ def handle_buttons(s):
             continue
         item = s["offered"].get(mid)
         if action == "pub" and item and not item.get("done"):
-            if item.get("news"):
+            if item.get("news") or item.get("joke"):
                 send_news(CHANNEL_ID, item["text"], item.get("image", ""))
                 if GROUP_ID:
                     send_news(GROUP_ID, item["text"], item.get("image", ""))

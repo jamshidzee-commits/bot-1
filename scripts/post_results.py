@@ -878,6 +878,76 @@ def update_cards(cards):
     return
 
 
+# ---------- HISOB BO'YICHA QIZIQARLI IBORALAR (avval adminga, "Kanalga" tugmasi bilan) ----------
+JOKES = {
+    "big": ["Bu o'yin emas, qatag'on edi 💀", "Hakamga \"tezroq tugatsangiz-chi\" deb yolvorishgan 😭",
+            "Darvozabon hali ham to'plarni sanayapti 🧮", "Uyga mehmon bo'lib kelib, mezbonni to'ydirib ketdi 🍽️"],
+    "dry3": ["Quruq yutuq, ho'l kulgi 💪", "Uch gol, nol xavotir 😎", "Bir tomon o'ynadi, ikkinchisi tomosha qildi 🍿"],
+    "one": ["Bitta gol, bitta nerv, ming ta yurak urishi 🫀", "Chiroyli o'ynashmadi, lekin hisobni qo'shib qo'yishdi 😏",
+            "Bir gol yetarli bo'lganda, ikkinchisini nega urish kerak? 🤷"],
+    "zero": ["Ikkala jamoa ham \"avval siz\" deb o'ynadi 🚪", "Gol? Yo'q, biz tinch yashashni yaxshi ko'ramiz 😴",
+             "Darvozabonlarga maosh bekorga berilmadi 🧤"],
+    "draw": ["Hech kim yutqazmadi, hamma charchadi 🤝", "Gol ko'p, g'olib yo'q: do'stlik yutdi 😅"],
+}
+JOKES_DIRECT = os.environ.get("JOKES_DIRECT", "") == "1"  # "1" bo'lsa — adminsiz, to'g'ridan-to'g'ri kanalga
+JOKES_PER_RUN = 3
+
+
+def joke_for(m):
+    hg, ag = m["hg"], m["ag"]
+    d, tot = abs(hg - ag), hg + ag
+    if d >= 4: kind = "big"
+    elif d == 3: kind = "dry3"
+    elif hg == ag == 0: kind = "zero"
+    elif hg == ag and tot >= 4: kind = "draw"
+    elif d == 1 and tot == 1: kind = "one"
+    else:
+        return None
+    pool = JOKES[kind]
+    return pool[int(str(m["id"])[-3:] or 0) % len(pool)]
+
+
+def offer_joke(label, m, sent):
+    key = f"joke-{m['id']}"
+    if key in sent:
+        return False
+    line = joke_for(m)
+    if not line:
+        return False
+    link, _ = channel_info()
+    e = html.escape
+    text = (f"<b>{e(m['home'], quote=False)} {m['hg']}:{m['ag']} {e(m['away'], quote=False)}</b>\n{e(line, quote=False)}\n\n"
+            + (f'👉 <a href="{e(link)}">FUTBOL OLAMI</a> 👈' if link else "<b>FUTBOL OLAMI</b>"))
+    api = f"https://api.telegram.org/bot{BOT_TOKEN}/"
+    if JOKES_DIRECT:
+        r = requests.post(api + "sendMessage", json={"chat_id": CHANNEL_ID, "text": text, "parse_mode": "HTML",
+                          "link_preview_options": {"is_disabled": True}}, timeout=30)
+        if r.ok and GROUP_ID:
+            requests.post(api + "sendMessage", json={"chat_id": GROUP_ID, "text": text, "parse_mode": "HTML",
+                          "link_preview_options": {"is_disabled": True}}, timeout=30)
+        ok = r.ok
+    else:
+        admin = os.environ.get("ADMIN_CHAT_ID", "")
+        if not admin:
+            return False
+        try:
+            st = json.load(open(HIGHLIGHTS_FILE, encoding="utf-8"))
+        except Exception:
+            st = {"offered": {}, "offset": 0}
+        k = f"j{m['id']}"
+        st.setdefault("offered", {})[k] = {"text": text, "joke": True}
+        json.dump(st, open(HIGHLIGHTS_FILE, "w", encoding="utf-8"), ensure_ascii=False)
+        r = requests.post(api + "sendMessage", json={
+            "chat_id": admin, "text": "😄 Hisobga ibora:\n\n" + text, "parse_mode": "HTML",
+            "link_preview_options": {"is_disabled": True},
+            "reply_markup": {"inline_keyboard": [[{"text": "✅ Kanalga", "callback_data": f"pub:{k}"},
+                                                  {"text": "❌ Kerak emas", "callback_data": f"skip:{k}"}]]}}, timeout=30)
+        ok = r.ok
+    if ok:
+        sent.add(key)
+    return ok
+
+
 def post_finished(now, sent, cards):
     """Итоги матчей за вчера и сегодня — только те, что ещё не отправлены."""
     days_back = 7 if TEST_MODE else 1
@@ -908,6 +978,7 @@ def post_finished(now, sent, cards):
         print("NOTHING NEW (results)")
         return
     videos = load_videos()
+    jokes_left = JOKES_PER_RUN
     for i, (label, m) in enumerate(fresh):
         if i:
             time.sleep(3.5)  # Telegram limiti: ~20 xabar/daqiqa
@@ -917,6 +988,11 @@ def post_finished(now, sent, cards):
                 m["events"] = sorted(list(m["events"]) + misses, key=lambda e: e.get("t", 0))
         if post_card(label, m, cards, videos):
             sent.add(f"espn-{m['id']}")
+            try:
+                if jokes_left > 0 and m.get("_code") and is_top(m, m["_code"]) and offer_joke(label, m, sent):
+                    jokes_left -= 1
+            except Exception as ex:
+                print("JOKE ERROR:", repr(ex))
 
 
 # ---------- TARKIBLAR (starting XI) ----------
