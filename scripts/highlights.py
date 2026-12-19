@@ -491,7 +491,11 @@ def handle_buttons(s):
             continue
         item = s["offered"].get(mid)
         if action == "pub" and item and not item.get("done"):
-            if item.get("news") or item.get("joke"):
+            if item.get("tg"):
+                send_tg(CHANNEL_ID, item["text"], item.get("image", ""), item.get("video_file", ""))
+                if GROUP_ID:
+                    send_tg(GROUP_ID, item["text"], item.get("image", ""), item.get("video_file", ""))
+            elif item.get("news") or item.get("joke"):
                 snd = send_news_wm if item.get("wm") else send_news
                 snd(CHANNEL_ID, item["text"], item.get("image", ""))
                 if GROUP_ID:
@@ -773,9 +777,10 @@ def send_news_wm(chat_id, text, image, **extra):
     return send_news(chat_id, text, image, **extra)
 
 # ---------- Telegram-kanallardan (t.me/s/...) qisqa yangiliklar: tarjima + rasm + "Kanalga" ----------
-TG_SOURCES = ["fabrizio_transfery"]
-TG_PER_RUN = 3
-_TG_AD = re.compile(r"roobet|ставк|реклам|промокод|казино|бонус|подпис|t\.me/|@\w+|1xbet|melbet", re.I)
+TG_SOURCES = ["fabrizio_transfery", "seredniaki_epl", "eseredniaki", "seredniaki_seriea"]
+TG_PER_RUN = 3   # har bir kanaldan bir yurishda nechta
+TG_MAX_TOTAL = 6  # barcha kanallardan jami
+_TG_AD = re.compile(r"roobet|ставк|реклам|промокод|казино|бонус|подпис|t\.me/|@\w+|1xbet|melbet|1win|букмекер|фрибет|betting|casino|мостбет|pin-?up", re.I)
 
 def read_tg_channel(name):
     try:
@@ -797,41 +802,73 @@ def read_tg_channel(name):
         lines = [ln.strip() for ln in t.split("\n")]
         lines = [ln for ln in lines if not _TG_AD.search(ln)]
         t = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
-        if len(t) < 15:
+        vid = re.search(r'<video[^>]+src="([^"]+)"', p)
+        has_media = bool(photo or vid)
+        if len(t) < (4 if has_media else 15):
             continue
         try:
             d = datetime.fromisoformat(dt.group(1)) if dt else None
         except Exception:
             d = None
         out.append({"key": "t" + hashlib.md5(post.group(1).encode()).hexdigest()[:10], "text": t,
-                    "image": photo.group(1) if photo else "", "dt": d, "src": name})
+                    "image": photo.group(1) if photo else "", "video": vid.group(1) if vid else "", "dt": d, "src": name})
     out.sort(key=lambda x: x["dt"] or datetime.min.replace(tzinfo=ZoneInfo("UTC")))
     return out
+
+def send_tg(chat_id, text, image, video="", **extra):
+    """Telegram-kanal posti: video bo'lsa video, rasm bo'lsa emblemali rasm, aks holda matn."""
+    if video:
+        data = {"chat_id": chat_id, "video": video, "caption": re.sub(r'^<a href="[^"]*">&#8203;</a>', "", text)[:1024],
+                "parse_mode": "HTML", "supports_streaming": True}
+        data.update(extra)
+        r = tg("sendVideo", **data)
+        if r.get("ok"):
+            return r
+        # URL orqali olmasa — o'zimiz yuklab, qayta yuboramiz
+        try:
+            f = requests.get(video, timeout=90, headers={"User-Agent": "Mozilla/5.0"})
+            f.raise_for_status()
+            d2 = {k: (json.dumps(v) if isinstance(v, (dict, list)) else v) for k, v in data.items() if k != "video"}
+            resp = requests.post(TG + "sendVideo", data=d2, files={"video": ("v.mp4", f.content)}, timeout=180)
+            print("sendVideo(upload)", resp.status_code, resp.text[:100])
+            if resp.ok:
+                return resp.json()
+        except Exception as e:
+            print("VIDEO xato:", repr(e)[:150])
+    if image:
+        return send_news_wm(chat_id, text, image, **extra)
+    return send_news(chat_id, text, "", **extra)
 
 def offer_tg(s):
     seen = s.setdefault("tg_seen", [])
     first = not s.get("tg_init")
+    first_src = set(s.get("tg_init_src", []))
+    total = 0
     for name in TG_SOURCES:
         posts = read_tg_channel(name)
         new = [x for x in posts if x["key"] not in seen]
-        if first:  # birinchi marta: oxirgi 3 tasini yuboramiz, qolganini eslab qolamiz
-            seen += [x["key"] for x in new[:-TG_PER_RUN]]
-            new = new[-TG_PER_RUN:]
+        if name not in first_src:  # bu kanalda birinchi marta: oxirgi 2 tasini yuboramiz, qolganini eslab qolamiz
+            seen += [x["key"] for x in new[:-2]]
+            new = new[-2:]
+            first_src.add(name)
         for x in new[:TG_PER_RUN]:
+            if total >= TG_MAX_TOTAL:
+                break
+            total += 1
             tr = tarjima(x["text"])
             lines = tr.split("\n")
             body = f"<b>{html.escape(lines[0], quote=False)}</b>"
             if len(lines) > 1:
                 body += "\n" + html.escape("\n".join(lines[1:]).strip(), quote=False)
             text = body.strip() + "\n\n" + _channel_footer()
-            wm = bool(x["image"])
-            (send_news_wm if wm else send_news)(ADMIN_ID, text, x["image"],
+            send_tg(ADMIN_ID, text, x["image"], x["video"],
                 reply_markup={"inline_keyboard": [[{"text": "✅ Kanalga", "callback_data": f"pub:{x['key']}"},
                                                    {"text": "❌ Kerak emas", "callback_data": f"skip:{x['key']}"}]]})
-            s["offered"][x["key"]] = {"text": text, "image": x["image"], "news": True, "wm": wm}
+            s["offered"][x["key"]] = {"text": text, "image": x["image"], "video_file": x["video"], "news": True, "tg": True}
             seen.append(x["key"])
     s["tg_init"] = True
-    s["tg_seen"] = seen[-500:]
+    s["tg_init_src"] = sorted(first_src)
+    s["tg_seen"] = seen[-1500:]
 
 def offer_news(s):
     _offer(s, FEEDS, "news_init", NEWS_PER_RUN, foreign=False)
