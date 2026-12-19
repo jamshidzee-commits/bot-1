@@ -812,7 +812,7 @@ def _offer(s, feeds, init_key, per_run, foreign, flt=None):
         if t is None:  # uzun — tashlamaymiz, o'tkazib yuboramiz
             seen.append(n["key"])
             continue
-        wm = bool(flt) and bool(image) and "youtu" not in image
+        wm = bool(image) and "youtu" not in image
         (send_news_wm if wm else send_news)(ADMIN_ID, t, image,
                   reply_markup={"inline_keyboard": [[{"text": "✅ Kanalga", "callback_data": f"pub:{n['key']}"},
                                                      {"text": "❌ Kerak emas", "callback_data": f"skip:{n['key']}"}]]})
