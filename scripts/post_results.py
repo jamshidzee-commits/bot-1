@@ -598,6 +598,24 @@ def send_photo(img, caption):
     return ids
 
 
+def pin_message(chat_id, mid, unpin=None):
+    """Postni qadaydi (ovozsiz). unpin — oldingi qadalgan post id si, uni yechamiz."""
+    try:
+        if unpin:
+            requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/unpinChatMessage",
+                          data={"chat_id": chat_id, "message_id": unpin}, timeout=20)
+        r = requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/pinChatMessage",
+                          data={"chat_id": chat_id, "message_id": mid, "disable_notification": True}, timeout=20)
+        print("PIN", chat_id, mid, ":", r.status_code, r.text[:150])
+        return r.ok
+    except Exception as e:
+        print("PIN ERROR:", repr(e))
+        return False
+
+
+LAST_FIRST_ID = {}  # oxirgi post() ning birinchi rasmi: {chat_id: message_id}
+
+
 def post(items, title, caption_text, dt=None):
     """Bitta ixcham rasm (juda ko'p bo'lsa teng bo'lib bir necha rasm) + kanalga havola."""
     if not items:
@@ -613,8 +631,12 @@ def post(items, title, caption_text, dt=None):
             caption += f'\n\n👉 <a href="{html.escape(link)}">FUTBOL OLAMI</a> 👈'
         else:
             caption += "\n\n<b>FUTBOL OLAMI</b>"
-        if send_photo(img, caption):
+        ids = send_photo(img, caption)
+        if ids:
             ok_ids += [m["id"] for _, m in rows]
+            if no == 1:
+                LAST_FIRST_ID.clear()
+                LAST_FIRST_ID.update(ids)
     return ok_ids
 
 
@@ -1336,6 +1358,15 @@ def post_upcoming(now, sent):
     items = select_main(items)
     if post(items, "BUGUNGI ASOSIY O'YINLAR", "📅 Bugun bo'lib o'tadigan asosiy o'yinlar ro'yxati.", now) and key:
         sent.add(key)
+        # har kuni shu post kanalda avtomatik qadaladi (kechagisi yechiladi)
+        mid = LAST_FIRST_ID.get(CHANNEL_ID)
+        if mid:
+            old = [x for x in sent if isinstance(x, str) and x.startswith("pinned-upcoming:")]
+            prev = int(old[0].split(":")[1]) if old else None
+            if pin_message(CHANNEL_ID, mid, prev):
+                for x in old:
+                    sent.discard(x)
+                sent.add(f"pinned-upcoming:{mid}")
 
 
 
