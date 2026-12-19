@@ -492,9 +492,10 @@ def handle_buttons(s):
         item = s["offered"].get(mid)
         if action == "pub" and item and not item.get("done"):
             if item.get("news") or item.get("joke"):
-                send_news(CHANNEL_ID, item["text"], item.get("image", ""))
+                snd = send_news_wm if item.get("wm") else send_news
+                snd(CHANNEL_ID, item["text"], item.get("image", ""))
                 if GROUP_ID:
-                    send_news(GROUP_ID, item["text"], item.get("image", ""))
+                    snd(GROUP_ID, item["text"], item.get("image", ""))
             else:
                 video = item.get("video")
                 if video:  # yangi format: video tepada o'ynaydi, matn pastda
@@ -734,6 +735,40 @@ def is_transfer(n):
         n["tag"] = "⚡️ RASMAN" if official else "🚨"
     return ok
 
+# ---------- Rasmga kanal emblemasi (tepada, kichik) ----------
+LOGO_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "logo.png")
+
+def watermark(img_bytes):
+    """Rasm tepasiga markazda kichik kanal emblemasi qo'yadi. JPEG baytlarini qaytaradi."""
+    from io import BytesIO
+    from PIL import Image
+    im = Image.open(BytesIO(img_bytes)).convert("RGB")
+    if im.width > 1600:
+        im = im.resize((1600, int(im.height * 1600 / im.width)))
+    logo = Image.open(LOGO_PATH).convert("RGBA")
+    size = max(64, int(im.width * 0.14))
+    logo = logo.resize((size, size), Image.LANCZOS)
+    im.paste(logo, ((im.width - size) // 2, max(12, int(im.width * 0.02))), logo)
+    out = BytesIO(); im.save(out, "JPEG", quality=90)
+    return out.getvalue()
+
+def send_news_wm(chat_id, text, image, **extra):
+    """Rasm (emblema bilan) + matn sarlavha ostida. Muvaffaqiyatsiz bo'lsa — oddiy send_news."""
+    try:
+        plain = re.sub(r'^<a href="[^"]*">&#8203;</a>', "", text)
+        r = requests.get(image, timeout=40, headers={"User-Agent": "Mozilla/5.0"})
+        r.raise_for_status()
+        data = {"chat_id": chat_id, "caption": plain[:1024], "parse_mode": "HTML"}
+        if "reply_markup" in extra:
+            data["reply_markup"] = json.dumps(extra["reply_markup"])
+        resp = requests.post(TG + "sendPhoto", data=data, files={"photo": ("n.jpg", watermark(r.content))}, timeout=60)
+        print("sendPhoto(wm)", resp.status_code, resp.text[:100])
+        if resp.ok:
+            return resp.json()
+    except Exception as e:
+        print("WM xato:", repr(e)[:150])
+    return send_news(chat_id, text, image, **extra)
+
 def offer_news(s):
     _offer(s, FEEDS, "news_init", NEWS_PER_RUN, foreign=False)
     if FOREIGN_ENABLED:
@@ -776,10 +811,11 @@ def _offer(s, feeds, init_key, per_run, foreign, flt=None):
         if t is None:  # uzun — tashlamaymiz, o'tkazib yuboramiz
             seen.append(n["key"])
             continue
-        send_news(ADMIN_ID, t, image,
+        wm = bool(flt) and bool(image) and "youtu" not in image
+        (send_news_wm if wm else send_news)(ADMIN_ID, t, image,
                   reply_markup={"inline_keyboard": [[{"text": "✅ Kanalga", "callback_data": f"pub:{n['key']}"},
                                                      {"text": "❌ Kerak emas", "callback_data": f"skip:{n['key']}"}]]})
-        s["offered"][n["key"]] = {"text": t, "image": image, "news": True}
+        s["offered"][n["key"]] = {"text": t, "image": image, "news": True, "wm": wm}
         seen.append(n["key"])
     s[init_key] = True
     s["news_seen"] = seen[-2000:]
