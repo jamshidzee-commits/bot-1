@@ -881,7 +881,7 @@ def update_cards(cards):
 # ---------- HISOB BO'YICHA QIZIQARLI IBORALAR (avval adminga, "Kanalga" tugmasi bilan) ----------
 JOKES = {
     "big": ["Bu o'yin emas, qatag'on edi 💀", "Hakamga \"tezroq tugatsangiz-chi\" deb yolvorishgan 😭",
-            "Darvozabon hali ham to'plarni sanayapti 🧮", "Uyga mehmon bo'lib kelib, mezbonni to'ydirib ketdi 🍽️"],
+            "Darvozabon hali ham to'plarni sanayapti 🧮", "Hisob jadvali ham charchadi 📊"],
     "dry3": ["Quruq yutuq, ho'l kulgi 💪", "Uch gol, nol xavotir 😎", "Bir tomon o'ynadi, ikkinchisi tomosha qildi 🍿"],
     "one": ["Bitta gol, bitta nerv, ming ta yurak urishi 🫀", "Chiroyli o'ynashmadi, lekin hisobni qo'shib qo'yishdi 😏",
             "Bir gol yetarli bo'lganda, ikkinchisini nega urish kerak? 🤷"],
