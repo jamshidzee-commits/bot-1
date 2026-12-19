@@ -559,7 +559,15 @@ FOREIGN_FEEDS = {
     "ESPN": "https://www.espn.com/espn/rss/soccer/news",
 }
 FOREIGN_ENABLED = False  # зарубежные новости ОТКЛЮЧЕНЫ (плохой перевод, ссылки на чужие сайты). True — включить обратно
-FOREIGN_PER_RUN = 2  # сколько зарубежных новостей присылать за один раз (каждые 30 минут)
+FOREIGN_PER_RUN = 2
+# Трансферные новости (англ. сайты → перевод на узбекский, фото из новости, тебе в личку с кнопкой «Kanalga»)
+TRANSFERS_ENABLED = True
+TRANSFER_PER_RUN = 2
+_TR_RE = re.compile(r"\b(transfers?|signs?(?! up)|signing|signed|loan|bids? for|medical|release clause|here we go|swoop|joins|move for|"
+                    r"contract|gossip|agree[sd]? (?:a )?(?:deal|fee|terms)|set to join|close to signing)\b")
+_TR_BAD = re.compile(r"\b(women|women's|netflix|broadcast|tv deal|ticket|newsletter|sign up|var|papers|wag)\b")
+_TR_OFFICIAL = ["confirm", "announce", "officially", "completes", "completed", "unveil", "signs", "agrees new"]
+FOREIGN_PER_RUN_OLD = FOREIGN_PER_RUN  # сколько зарубежных новостей присылать за один раз (каждые 30 минут)
 
 def tarjima(t):
     """Перевод на узбекский (латиница) через бесплатный Google Translate. При ошибке — оригинал."""
@@ -699,7 +707,7 @@ def news_text(n):
     if len(lead) > MAX_BODY:  # uzun yangilik — o'tkazib yuboriladi (kesilmaydi)
         return None, ""
     paras = [lead] if lead else []
-    text = f"📰 <b>{html.escape(n['title'], quote=False)}</b>\n\n"
+    text = f"{n.get('tag') or '📰'} <b>{html.escape(n['title'], quote=False)}</b>\n\n"
     if paras:
         text += "\n\n".join(html.escape(x, quote=False) for x in paras) + "\n\n"
     text += _channel_footer()
@@ -718,17 +726,27 @@ def send_news(chat_id, text, image, small=False, **extra):
             text = f'<a href="{html.escape(image)}">&#8203;</a>' + text
     return tg("sendMessage", chat_id=chat_id, text=text, parse_mode="HTML", link_preview_options=opts, **extra)
 
+def is_transfer(n):
+    t = (n["title"] + " " + n["desc"]).lower()
+    ok = bool(_TR_RE.search(t)) and not _TR_BAD.search(t)
+    if ok:
+        official = any(w in n["title"].lower() for w in _TR_OFFICIAL)
+        n["tag"] = "⚡️ RASMAN" if official else "🚨"
+    return ok
+
 def offer_news(s):
     _offer(s, FEEDS, "news_init", NEWS_PER_RUN, foreign=False)
     if FOREIGN_ENABLED:
         _offer(s, FOREIGN_FEEDS, "foreign_init", FOREIGN_PER_RUN, foreign=True)
+    if TRANSFERS_ENABLED:
+        _offer(s, FOREIGN_FEEDS, "transfer_init", TRANSFER_PER_RUN, foreign=True, flt=is_transfer)
 
-def _offer(s, feeds, init_key, per_run, foreign):
+def _offer(s, feeds, init_key, per_run, foreign, flt=None):
     seen = s.setdefault("news_seen", [])
     first_run = not s.get(init_key)
     all_news = []
     for name, url in feeds.items():
-        all_news += [n for n in read_feed(name, url) if is_football(n)]
+        all_news += [n for n in read_feed(name, url) if (flt(n) if flt else is_football(n))]
     now = datetime.now(TASHKENT)
     fresh = []
     for n in all_news:
@@ -753,6 +771,7 @@ def _offer(s, feeds, init_key, per_run, foreign):
     for n in fresh[:2 if TEST else per_run]:
         if foreign:
             n["title"], n["desc"] = tarjima(n["title"]), tarjima(n["desc"])
+            n["full"] = n["desc"]  # qisqa matn: sahifadan ingliz tilidagi to'liq matnni olmaymiz
         t, image = news_text(n)
         if t is None:  # uzun — tashlamaymiz, o'tkazib yuboramiz
             seen.append(n["key"])
