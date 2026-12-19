@@ -210,7 +210,8 @@ def make_table_image(code, rows, now, title_text=None, sub_text="TURNIR JADVALI"
             d.rounded_rectangle((40, y + 4, 50, y + step - 8), 4, fill=col + (255,))
         cy = y + step // 2 - 2
         d.text((88, cy), str(r["rank"] or i + 1), font=F(30, True), fill=(255, 255, 255, 255), anchor="mm")
-        lg = get_logo(r["logo"], 44)
+        lg = get_logo(r["logo"], 36)
+        d.ellipse((130 - 25, cy - 25, 130 + 25, cy + 25), fill=(255, 255, 255, 255))
         if lg:
             img.alpha_composite(lg, (int(130 - lg.width / 2), int(cy - lg.height / 2)))
             d = ImageDraw.Draw(img, "RGBA")
@@ -348,14 +349,14 @@ def _paste_player(img, url, name, cx, cy, size):
     """Futbolchi rasmi doira ichida; rasm bo'lmasa — bosh harflar."""
     d = ImageDraw.Draw(img, "RGBA")
     d.ellipse((cx - size // 2 - 2, cy - size // 2 - 2, cx + size // 2 + 2, cy + size // 2 + 2),
-              fill=(7, 30, 47, 255), outline=(110, 205, 255, 230), width=2)
+              fill=(255, 255, 255, 255) if "teamlogos" in (url or "") else (7, 30, 47, 255), outline=(110, 205, 255, 230), width=2)
     ph = None
     try:
         ph = get_logo(url, 400)
         if ph is not None:
             ph = ph.convert("RGBA")
             if "teamlogos" in url:   # emblema: aylanaga kesmaymiz, ichiga sig'diramiz
-                inner = size - 10
+                inner = int(size * 0.74)
                 ph.thumbnail((inner, inner), Image.Resampling.LANCZOS)
                 img.alpha_composite(ph, (cx - ph.width // 2, cy - ph.height // 2))
             else:

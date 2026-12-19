@@ -296,13 +296,13 @@ def _initials(name):
 def draw_logo(img, url, cx, cy, size=64, name=None):
     d = ImageDraw.Draw(img, "RGBA")
     d.ellipse((cx - size // 2, cy - size // 2, cx + size // 2, cy + size // 2),
-              fill=(7, 30, 47, 255), outline=(48, 145, 200, 220), width=2)
+              fill=(255, 255, 255, 255), outline=(200, 210, 220, 255), width=2)
     logo = get_logo(url)
     if not logo and name:
-        d.text((cx, cy), _initials(name), font=F(max(14, size // 3), True), fill=(220, 235, 245, 255), anchor="mm")
+        d.text((cx, cy), _initials(name), font=F(max(14, size // 3), True), fill=(20, 40, 60, 255), anchor="mm")
     if logo:
         p = logo.copy()
-        p.thumbnail((size - 10, size - 10), Image.Resampling.LANCZOS)
+        p.thumbnail((int(size * 0.74), int(size * 0.74)), Image.Resampling.LANCZOS)
         img.alpha_composite(p, (int(cx - p.width / 2), int(cy - p.height / 2)))
 
 
@@ -749,12 +749,12 @@ def make_result_card(label, m, live=None):
     else:
         d.text((540, 235), "YAKUNLANDI", font=F(24, True), fill=(160, 220, 255, 255), anchor="mm")
     for url, cx, nm in ((m["home_logo"], 180, m["home"]), (m["away_logo"], 900, m["away"])):
-        lg = get_logo(url, 190)
-        d.ellipse((cx - 105, 270, cx + 105, 480), fill=(5, 16, 29, 150), outline=(255, 255, 255, 70), width=3)
+        lg = get_logo(url, 156)
+        d.ellipse((cx - 105, 270, cx + 105, 480), fill=(255, 255, 255, 255), outline=(220, 228, 236, 255), width=3)
         if lg:
             img.alpha_composite(lg, (int(cx - lg.width / 2), int(375 - lg.height / 2)))
         else:
-            d.text((cx, 375), _initials(nm), font=F(64, True), fill=(220, 235, 245, 255), anchor="mm")
+            d.text((cx, 375), _initials(nm), font=F(64, True), fill=(20, 40, 60, 255), anchor="mm")
     d = ImageDraw.Draw(img, "RGBA")
     d.text((540, 372), f"{m['hg']} : {m['ag']}", font=F(112, True), fill=(255, 255, 255, 255), anchor="mm")
     if m.get("note"):
@@ -1213,12 +1213,12 @@ def make_lineup_card(label, m, lu):
     d.text((540, 228), "BOSHLANG'ICH TARKIBLAR", font=F(36, True), fill=(255, 255, 255, 255), anchor="mm")
 
     for url, cx, nm in ((m["home_logo"], 170, m["home"]), (m["away_logo"], 910, m["away"])):
-        lg = get_logo(url, 150)
-        d.ellipse((cx - 82, 288, cx + 82, 452), fill=(5, 16, 29, 150), outline=(255, 255, 255, 70), width=3)
+        lg = get_logo(url, 122)
+        d.ellipse((cx - 82, 288, cx + 82, 452), fill=(255, 255, 255, 255), outline=(220, 228, 236, 255), width=3)
         if lg:
             img.alpha_composite(lg, (int(cx - lg.width / 2), int(370 - lg.height / 2)))
         else:
-            d.text((cx, 370), _initials(nm), font=F(52, True), fill=(220, 235, 245, 255), anchor="mm")
+            d.text((cx, 370), _initials(nm), font=F(52, True), fill=(20, 40, 60, 255), anchor="mm")
     d = ImageDraw.Draw(img, "RGBA")
     d.text((540, 355), "VS", font=F(80, True), fill=(255, 255, 255, 255), anchor="mm")
     d.text((540, 432), dt.strftime("%H:%M"), font=F(36, True), fill=(255, 215, 90, 255), anchor="mm")
@@ -1364,12 +1364,12 @@ def make_vs_card(label, m):
     d.rounded_rectangle((250, 215, 830, 275), 30, fill=(0, 0, 0, 150), outline=(255, 205, 70, 255), width=3)
     d.text((540, 245), f"BOSHLANISH: {dt.strftime('%H:%M')} (Toshkent)", font=F(28, True), fill=(255, 215, 90, 255), anchor="mm")
     for url, cx, nm in ((m["home_logo"], 230, m["home"]), (m["away_logo"], 850, m["away"])):
-        lg = get_logo(url, 300)
-        d.ellipse((cx - 170, 340, cx + 170, 680), fill=(5, 16, 29, 150), outline=(255, 255, 255, 80), width=4)
+        lg = get_logo(url, 246)
+        d.ellipse((cx - 170, 340, cx + 170, 680), fill=(255, 255, 255, 255), outline=(220, 228, 236, 255), width=4)
         if lg:
             img.alpha_composite(lg, (int(cx - lg.width / 2), int(510 - lg.height / 2)))
         else:
-            d.text((cx, 510), _initials(nm), font=F(96, True), fill=(220, 235, 245, 255), anchor="mm")
+            d.text((cx, 510), _initials(nm), font=F(96, True), fill=(20, 40, 60, 255), anchor="mm")
     d = ImageDraw.Draw(img, "RGBA")
     d.text((540, 510), "VS", font=F(110, True), fill=(255, 255, 255, 255), anchor="mm", stroke_width=6, stroke_fill=(0, 0, 0, 200))
     hn, hf = fit_text(d, m["home"], 440, 42, 24)
