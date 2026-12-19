@@ -780,7 +780,7 @@ def send_news_wm(chat_id, text, image, **extra):
 TG_SOURCES = ["fabrizio_transfery", "seredniaki_epl", "eseredniaki", "seredniaki_seriea"]
 TG_PER_RUN = 3   # har bir kanaldan bir yurishda nechta
 TG_MAX_TOTAL = 6  # barcha kanallardan jami
-_TG_AD = re.compile(r"roobet|ставк|реклам|промокод|казино|бонус|подпис|t\.me/|@\w+|1xbet|melbet|1win|букмекер|фрибет|betting|casino|мостбет|pin-?up", re.I)
+_TG_AD = re.compile(r"roobet|ставк|реклам|промокод|казино|бонус|подпис|t\.me/|@\w+|1xbet|melbet|1win|букмекер|фрибет|betting|casino|мостбет|pin-?up|👉|👇|⬇|середняк|фабрицио \||[a-zа-яё0-9]+_[a-zа-яё0-9_]+|наш чат|в чате|чат канала|наш канал|играть на|фриспин|бездеп|mellstroy|веб-сайт|регистрац|депозит|\\bbet\\b|\\d+\\s*%\\s*(?:бонус|кэшбэк)", re.I)
 
 def read_tg_channel(name):
     try:
