@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import time
 import html
@@ -893,8 +894,66 @@ JOKES_DIRECT = os.environ.get("JOKES_DIRECT", "") == "1"  # "1" bo'lsa — admin
 JOKES_PER_RUN = 3
 
 
+def _minute(e):
+    m = re.match(r"\s*(\d+)", str(e.get("min", "")))
+    return int(m.group(1)) if m else 0
+
+
+def _pick(pool, m):
+    return pool[int(str(m["id"])[-3:] or 0) % len(pool)]
+
+
 def joke_for(m):
+    """Avval futbolchiga qarab (hat-trick, avtogol, qizil karta, penalti), keyin hisobga qarab."""
     hg, ag = m["hg"], m["ag"]
+    ev = m.get("events") or []
+    goals = [e for e in ev if e["kind"] == "goal"]
+    # 1) avtogol
+    og = next((e for e in goals if e["og"] and e["name"]), None)
+    if og:
+        return _pick(["{n} to'pni eng yaqin do'stiga uzatdi — o'z darvozasiga 😅",
+                      "{n}: \"Men faqat yordam bermoqchi edim\" 🤷",
+                      "{n} ikkala jamoa uchun ham o'ynadi 🔄"], m).format(n=og["name"])
+    # 2) hat-trick va undan ko'p
+    tally = {}
+    for e in goals:
+        if not e["og"] and e["name"]:
+            tally[e["name"]] = tally.get(e["name"], 0) + 1
+    if tally:
+        name, n = max(tally.items(), key=lambda x: x[1])
+        if n >= 4:
+            return f"{name} bugun to'pni uyiga olib ketishi mumkin edi: {n} gol 🏠⚽"
+        if n == 3:
+            return _pick(["{n} hat-trick qildi, himoyachilar esa yozuv qildi: \"biz qarshi emasmiz\" 🎩",
+                          "{n}: uch gol — bir tushlik uchun yetadi 😎",
+                          "{n} uchun bu o'yin emas, shaxsiy mashg'ulot edi 🎯"], m).format(n=name)
+    # 3) bajarilmagan penalti
+    pm = next((e for e in ev if e["kind"] == "pen_miss" and e["name"]), None)
+    if pm:
+        if pm.get("saved"):
+            return _pick(["Darvozabon {n} ning niyatini o'qib oldi 🧤", "{n} to'g'ri urdi, darvozabon ham to'g'ri joyda turdi 🙈"], m).format(n=pm["name"])
+        return _pick(["{n} penaltini tomoshabinlarga sovg'a qildi 🎁", "{n}: darvoza keng edi, lekin u boshqa joyni tanladi 🎯"], m).format(n=pm["name"])
+    # 4) qizil karta
+    rd = next((e for e in ev if e["kind"] == "red" and e["name"]), None)
+    if rd:
+        return _pick(["{n} dushga hamma kabi emas, erta bordi 🚿", "{n} qizil kartani esdalik uchun oldi 🟥",
+                      "{n} o'yinni erta tugatdi, jamoadoshlari esa kech 😬"], m).format(n=rd["name"])
+    # 5) kamback va oxirgi daqiqa
+    win = "home" if hg > ag else "away" if ag > hg else None
+    if win:
+        h = a = 0
+        trailed = False
+        for e in goals:
+            if e["side"] == "home": h += 1
+            else: a += 1
+            if (win == "home" and a > h) or (win == "away" and h > a):
+                trailed = True
+        if trailed:
+            return _pick(["Boshida ortda, oxirida oldinda — bu serial emas, futbol 🎬", "Ortda qolish — g'alabaga yangi usul 🚀"], m)
+        last = [e for e in goals if e["side"] == win]
+        if abs(hg - ag) == 1 and last and _minute(last[-1]) >= 88:
+            return _pick(["Oxirgi daqiqada yurak to'xtadi, keyin yana urdi 💔", "Soat tilla bo'ldi: g'alaba oxirgi daqiqada keldi ⏰"], m)
+    # 6) hisobga qarab
     d, tot = abs(hg - ag), hg + ag
     if d >= 4: kind = "big"
     elif d == 3: kind = "dry3"
@@ -903,8 +962,7 @@ def joke_for(m):
     elif d == 1 and tot == 1: kind = "one"
     else:
         return None
-    pool = JOKES[kind]
-    return pool[int(str(m["id"])[-3:] or 0) % len(pool)]
+    return _pick(JOKES[kind], m)
 
 
 def offer_joke(label, m, sent):
