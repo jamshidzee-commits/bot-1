@@ -562,7 +562,7 @@ FOREIGN_FEEDS = {
 FOREIGN_ENABLED = False  # зарубежные новости ОТКЛЮЧЕНЫ (плохой перевод, ссылки на чужие сайты). True — включить обратно
 FOREIGN_PER_RUN = 2
 # Трансферные новости (англ. сайты → перевод на узбекский, фото из новости, тебе в личку с кнопкой «Kanalga»)
-TRANSFERS_ENABLED = True
+TRANSFERS_ENABLED = False  # ingliz saytlari o'rniga Telegram-kanaldan olamiz (TG_SOURCES)
 TRANSFER_PER_RUN = 2
 _TR_RE = re.compile(r"\b(transfers?|signs?(?! up)|signing|signed|loan|bids? for|medical|release clause|here we go|swoop|joins|move for|"
                     r"contract|gossip|agree[sd]? (?:a )?(?:deal|fee|terms)|set to join|close to signing)\b")
@@ -574,15 +574,17 @@ def tarjima(t):
     """Перевод на узбекский (латиница) через бесплатный Google Translate. При ошибке — оригинал."""
     if not t:
         return t
-    try:
-        r = requests.get("https://translate.googleapis.com/translate_a/single",
-                         params={"client": "gtx", "sl": "auto", "tl": "uz", "dt": "t", "q": t[:1500]},
-                         timeout=20)
-        out = "".join(p[0] for p in r.json()[0] if p and p[0])
-        return out or t
-    except Exception as e:
-        print("TARJIMA xato:", e)
-        return t
+    for attempt in range(3):
+        try:
+            r = requests.get("https://translate.googleapis.com/translate_a/single",
+                             params={"client": "gtx", "sl": "auto", "tl": "uz", "dt": "t", "q": t[:1500]},
+                             timeout=20, headers={"User-Agent": "Mozilla/5.0"})
+            out = "".join(p[0] for p in r.json()[0] if p and p[0])
+            return out or t
+        except Exception as e:
+            print("TARJIMA xato:", e)
+            time.sleep(2 * (attempt + 1))
+    return t
 
 def clean(t):
     t = re.sub(r"<[^>]+>", " ", t or "")
@@ -770,10 +772,72 @@ def send_news_wm(chat_id, text, image, **extra):
         print("WM xato:", repr(e)[:150])
     return send_news(chat_id, text, image, **extra)
 
+# ---------- Telegram-kanallardan (t.me/s/...) qisqa yangiliklar: tarjima + rasm + "Kanalga" ----------
+TG_SOURCES = ["fabrizio_transfery"]
+TG_PER_RUN = 3
+_TG_AD = re.compile(r"roobet|ставк|реклам|промокод|казино|бонус|подпис|t\.me/|@\w+|1xbet|melbet", re.I)
+
+def read_tg_channel(name):
+    try:
+        r = requests.get(f"https://t.me/s/{name}", timeout=30, headers={"User-Agent": "Mozilla/5.0"})
+        r.raise_for_status()
+    except Exception as e:
+        print("TG", name, "xato:", e)
+        return []
+    out = []
+    for p in r.text.split("tgme_widget_message_wrap js-widget_message_wrap")[1:]:
+        post = re.search(r'data-post="([^"]+)"', p)
+        txt = re.search(r'tgme_widget_message_text js-message_text[^>]*>(.*?)</div>', p, re.S)
+        if not post or not txt:
+            continue
+        photo = re.search(r"tgme_widget_message_photo_wrap[^>]*background-image:url\('([^']+)'\)", p)
+        dt = re.search(r'<time datetime="([^"]+)"', p)
+        t = re.sub(r"<br\s*/?>", "\n", txt.group(1))
+        t = html.unescape(re.sub(r"<[^>]+>", "", t))
+        lines = [ln.strip() for ln in t.split("\n")]
+        lines = [ln for ln in lines if not _TG_AD.search(ln)]
+        t = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+        if len(t) < 15:
+            continue
+        try:
+            d = datetime.fromisoformat(dt.group(1)) if dt else None
+        except Exception:
+            d = None
+        out.append({"key": "t" + hashlib.md5(post.group(1).encode()).hexdigest()[:10], "text": t,
+                    "image": photo.group(1) if photo else "", "dt": d, "src": name})
+    out.sort(key=lambda x: x["dt"] or datetime.min.replace(tzinfo=ZoneInfo("UTC")))
+    return out
+
+def offer_tg(s):
+    seen = s.setdefault("tg_seen", [])
+    first = not s.get("tg_init")
+    for name in TG_SOURCES:
+        posts = read_tg_channel(name)
+        new = [x for x in posts if x["key"] not in seen]
+        if first:  # birinchi marta: oxirgi 3 tasini yuboramiz, qolganini eslab qolamiz
+            seen += [x["key"] for x in new[:-TG_PER_RUN]]
+            new = new[-TG_PER_RUN:]
+        for x in new[:TG_PER_RUN]:
+            tr = tarjima(x["text"])
+            lines = tr.split("\n")
+            body = f"<b>{html.escape(lines[0], quote=False)}</b>"
+            if len(lines) > 1:
+                body += "\n" + html.escape("\n".join(lines[1:]).strip(), quote=False)
+            text = body.strip() + "\n\n" + _channel_footer()
+            wm = bool(x["image"])
+            (send_news_wm if wm else send_news)(ADMIN_ID, text, x["image"],
+                reply_markup={"inline_keyboard": [[{"text": "✅ Kanalga", "callback_data": f"pub:{x['key']}"},
+                                                   {"text": "❌ Kerak emas", "callback_data": f"skip:{x['key']}"}]]})
+            s["offered"][x["key"]] = {"text": text, "image": x["image"], "news": True, "wm": wm}
+            seen.append(x["key"])
+    s["tg_init"] = True
+    s["tg_seen"] = seen[-500:]
+
 def offer_news(s):
     _offer(s, FEEDS, "news_init", NEWS_PER_RUN, foreign=False)
     if FOREIGN_ENABLED:
         _offer(s, FOREIGN_FEEDS, "foreign_init", FOREIGN_PER_RUN, foreign=True)
+    offer_tg(s)
     if TRANSFERS_ENABLED:
         _offer(s, FOREIGN_FEEDS, "transfer_init", TRANSFER_PER_RUN, foreign=True, flt=is_transfer)
 
