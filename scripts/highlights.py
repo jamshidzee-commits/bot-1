@@ -972,6 +972,7 @@ def _post_review(m_id, t, url, s):
     boshqa ko'rinishdagi havola bilan qayta yuboradi (3 martagacha). Keyin guruhga."""
     cur = url
     mid = None
+    ok_prev = False
     for attempt in range(3):
         r = send_news(CHANNEL_ID, t, cur)
         if not r.get("ok"):
@@ -979,12 +980,16 @@ def _post_review(m_id, t, url, s):
         mid = r["result"]["message_id"]
         time.sleep(12)
         if _has_preview(mid):
+            ok_prev = True
             break
         print("PREVIEW YO'Q, qayta uriniladi:", m_id, attempt + 1)
+        tg("deleteMessage", chat_id=CHANNEL_ID, message_id=mid)  # videosiz (faqat matn) post kanalda qolmasin
+        mid = None
         if attempt < 2:
-            tg("deleteMessage", chat_id=CHANNEL_ID, message_id=mid)
             cur = alt_url(url)
             time.sleep(5)
+    if not mid:
+        return None  # keyingi ishga tushirishda yana uriniladi
     posted = [(CHANNEL_ID, mid)]
     if GROUP_ID:
         g = send_news(GROUP_ID, t, cur)
