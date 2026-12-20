@@ -763,8 +763,18 @@ def send_news_wm(chat_id, text, image, **extra):
     """Rasm (emblema bilan) + matn sarlavha ostida. Muvaffaqiyatsiz bo'lsa — oddiy send_news."""
     try:
         plain = re.sub(r'^<a href="[^"]*">&#8203;</a>', "", text)
-        r = requests.get(image, timeout=40, headers={"User-Agent": "Mozilla/5.0"})
-        r.raise_for_status()
+        r = None
+        for _try in range(4):  # vaqtincha "Connection reset" bo'lsa rasmsiz matn yubormaymiz — qayta urinamiz
+            try:
+                r = requests.get(image, timeout=40, headers={"User-Agent": "Mozilla/5.0"})
+                r.raise_for_status()
+                break
+            except Exception as e:
+                print("rasm yuklash xato:", repr(e)[:100])
+                r = None
+                time.sleep(2 + _try * 2)
+        if r is None:
+            raise RuntimeError("rasm yuklanmadi")
         data = {"chat_id": chat_id, "caption": plain[:1024], "parse_mode": "HTML"}
         if "reply_markup" in extra:
             data["reply_markup"] = json.dumps(extra["reply_markup"])
