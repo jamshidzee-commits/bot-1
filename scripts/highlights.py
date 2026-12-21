@@ -1053,7 +1053,11 @@ if __name__ == "__main__":
     import traceback
     s = load()
     # ONLY_BUTTONS=1 — только обработать нажатия кнопок (быстро, без YouTube и новостей)
-    steps = (handle_buttons,) if os.environ.get("ONLY_BUTTONS") == "1" else (handle_buttons, offer_new, offer_news)
+    if os.environ.get("ONLY_BUTTONS") == "1":
+        # tugmalar har daqiqa; Telegram-kanallar (Fabrizio va b.) — har 5 daqiqada (yengil), 30 daqiqani kutmasdan
+        steps = (handle_buttons, offer_tg) if datetime.now(TASHKENT).minute % 5 == 0 else (handle_buttons,)
+    else:
+        steps = (handle_buttons, offer_new, offer_news)
     for step in steps:
         try:
             step(s)
