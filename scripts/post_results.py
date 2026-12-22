@@ -37,6 +37,7 @@ LEAGUES = {
     "tur.1": "TURKIYA — SUPER LIG",
     "ksa.1": "SAUDIYA ARABISTONI — PRO LIGA",
     "ita.coppa_italia": "ITALIYA — KUBOK (COPPA ITALIA)",
+    "ita.super_cup": "ITALIYA — SUPERKUBOK",
     "esp.copa_del_rey": "ISPANIYA — KUBOK (KOPA DEL REY)",
     "eng.fa": "ANGLIYA — FA KUBOGI",
     "eng.league_cup": "ANGLIYA — LIGA KUBOGI",
@@ -349,7 +350,7 @@ LEAGUE_STYLE = {
     "fifa.friendly": ((8, 52, 96), (60, 180, 235)),
 }
 # Milliy kuboklar: bayroq va rang mamlakat ligasiniki bilan bir xil
-CUP_BASE = {"ita.coppa_italia": "ita.1", "esp.copa_del_rey": "esp.1", "eng.fa": "eng.1", "eng.league_cup": "eng.1",
+CUP_BASE = {"ita.coppa_italia": "ita.1", "ita.super_cup": "ita.1", "esp.copa_del_rey": "esp.1", "eng.fa": "eng.1", "eng.league_cup": "eng.1",
             "ger.dfb_pokal": "ger.1", "fra.coupe_de_france": "fra.1", "por.taca.portugal": "por.1"}
 for _c, _b in CUP_BASE.items():
     LEAGUE_STYLE[_c] = LEAGUE_STYLE[_b]
@@ -454,7 +455,7 @@ def make_flag(code):
 
 
 PRIORITY = ["fifa.world", "fifa.world.u20", "fifa.world.u17", "afc.asian.cup", "fifa.worldq.afc", "afc.cupq", "fifa.friendly", "uefa.champions", "afc.champions", "eng.1", "esp.1", "ita.1", "ger.1", "fra.1",
-            "ita.coppa_italia", "esp.copa_del_rey", "eng.fa", "eng.league_cup", "ger.dfb_pokal", "fra.coupe_de_france", "por.taca.portugal",
+            "ita.coppa_italia", "ita.super_cup", "esp.copa_del_rey", "eng.fa", "eng.league_cup", "ger.dfb_pokal", "fra.coupe_de_france", "por.taca.portugal",
             "uefa.europa", "uefa.europa.conf", "afc.cup", "usa.1", "ksa.1", "tur.1", "por.1", "ned.1"]
 MAX_ROWS = 24  # bitta rasmga sig'adigan maksimal o'yinlar soni
 
@@ -1486,7 +1487,7 @@ def post_vs(now, sent):
 # ---------- KUNLIK NATIJALAR (har ertalab) ----------
 DAILY_HOUR = 6.5  # 06:30 Toshkent vaqti bilan (soat+daqiqa), "bugungi o'yinlar" ro'yxati bilan bir vaqtda
 FLAG_EMOJI = {"eng.1": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "esp.1": "🇪🇸", "ita.1": "🇮🇹", "ger.1": "🇩🇪", "fra.1": "🇫🇷", "por.1": "🇵🇹",
-              "ita.coppa_italia": "🇮🇹", "esp.copa_del_rey": "🇪🇸", "eng.fa": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "eng.league_cup": "🏴󠁧󠁢󠁥󠁮󠁧󠁿",
+              "ita.coppa_italia": "🇮🇹", "ita.super_cup": "🇮🇹", "esp.copa_del_rey": "🇪🇸", "eng.fa": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "eng.league_cup": "🏴󠁧󠁢󠁥󠁮󠁧󠁿",
               "ger.dfb_pokal": "🇩🇪", "fra.coupe_de_france": "🇫🇷", "por.taca.portugal": "🇵🇹",
               "ned.1": "🇳🇱", "tur.1": "🇹🇷", "ksa.1": "🇸🇦", "usa.1": "🇺🇸", "uefa.champions": "🇪🇺",
               "uefa.europa": "🇪🇺", "uefa.europa.conf": "🇪🇺", "afc.champions": "🌏", "afc.cup": "🌏", "fifa.world.u17": "🇺🇿", "fifa.world.u20": "🇺🇿", "fifa.world": "🇺🇿",
