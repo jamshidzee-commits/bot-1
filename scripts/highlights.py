@@ -791,6 +791,7 @@ def send_news_wm(chat_id, text, image, **extra):
 
 # ---------- Telegram-kanallardan (t.me/s/...) qisqa yangiliklar: tarjima + rasm + "Kanalga" ----------
 TG_SOURCES = ["fabrizio_transfery", "seredniaki_epl", "eseredniaki", "seredniaki_seriea"]
+TG_DIRECT = {"fabrizio_transfery"}  # bu kanaldan postlar tarjima qilinib TO'G'RIDAN-TO'G'RI kanalga chiqadi (tasdiqsiz)
 TG_PER_RUN = 3   # har bir kanaldan bir yurishda nechta
 TG_MAX_TOTAL = 6  # barcha kanallardan jami
 _TG_AD = re.compile(r"roobet|ставк|реклам|промокод|казино|бонус|подписывайтесь|подпишись|подписаться|подписывайся|t\.me/|@\w+|1xbet|melbet|1win|букмекер|фрибет|betting|casino|мостбет|pin-?up|👉|👇|⬇|середняк|фабрицио \||[a-zа-яё0-9]+_[a-zа-яё0-9_]+|наш чат|в чате|чат канала|наш канал|играть на|фриспин|бездеп|mellstroy|веб-сайт|регистрац|депозит|\\bbet\\b|\\d+\\s*%\\s*(?:бонус|кэшбэк)", re.I)
@@ -874,6 +875,14 @@ def offer_tg(s):
             if len(lines) > 1:
                 body += "\n" + html.escape("\n".join(lines[1:]).strip(), quote=False)
             text = body.strip() + "\n\n" + _channel_footer()
+            if name in TG_DIRECT and len(x["text"]) >= 40 and len(lines) > 1:  # matni to'liq bo'lsa — to'g'ridan-to'g'ri
+                ok = send_tg(CHANNEL_ID, text, x["image"], x["video"])
+                if ok and not (isinstance(ok, dict) and ok.get("ok") is False):
+                    if GROUP_ID:
+                        send_tg(GROUP_ID, text, x["image"], x["video"])
+                    seen.append(x["key"])
+                    print("TG DIRECT:", name, x["key"])
+                    continue
             send_tg(ADMIN_ID, text, x["image"], x["video"],
                 reply_markup={"inline_keyboard": [[{"text": "✅ Kanalga", "callback_data": f"pub:{x['key']}"},
                                                    {"text": "❌ Kerak emas", "callback_data": f"skip:{x['key']}"}]]})
