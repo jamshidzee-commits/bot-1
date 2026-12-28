@@ -2,7 +2,7 @@ import os, json, html, hashlib, re, time, unicodedata, requests
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 BOT = os.environ["TELEGRAM_BOT_TOKEN"]
@@ -883,10 +883,77 @@ def offer_tg(s):
     s["tg_init_src"] = sorted(first_src)
     s["tg_seen"] = seen[-1500:]
 
+ESPNFC_ENABLED = True       # ESPN FC (YouTube): faqat yangi (24 soat) qisqa roliklar, senga tugma bilan keladi
+ESPNFC_MAX_AGE_H = 24
+ESPNFC_MAX_SEC = 300        # 5 daqiqadan uzun dasturlar/podkastlar kerak emas
+ESPNFC_PER_RUN = 2
+
+def _iso_sec(d):
+    m = re.match(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$", d or "")
+    if not m:
+        return 10**9
+    h, mi, se = (int(x or 0) for x in m.groups())
+    return h * 3600 + mi * 60 + se
+
+def offer_espnfc(s):
+    if not ESPNFC_ENABLED:
+        return
+    cid = s.get("espnfc_id")
+    if not cid:
+        try:
+            r = requests.get("https://www.googleapis.com/youtube/v3/channels",
+                             params={"key": YT_KEY, "part": "snippet", "forHandle": "@ESPNFC"}, timeout=30).json()
+            its = r.get("items", [])
+            cid = its[0]["id"] if its else None
+            print("YT CHANNEL ESPNFC ->", cid)
+        except Exception as e:
+            print("ESPNFC kanal xato:", e)
+        if not cid:
+            return
+        s["espnfc_id"] = cid
+    seen = s.setdefault("espnfc_seen", [])
+    now = datetime.now(timezone.utc)
+    fresh = []
+    for title, pub, vid in uploads(cid):
+        try:
+            age = (now - datetime.fromisoformat(pub.replace("Z", "+00:00"))).total_seconds() / 3600
+        except Exception:
+            continue
+        if age > ESPNFC_MAX_AGE_H or vid in seen:
+            continue
+        fresh.append((title, vid))
+    if not fresh:
+        return
+    try:  # davomiylik bo'yicha filtr (faqat qisqa roliklar)
+        r = requests.get("https://www.googleapis.com/youtube/v3/videos", timeout=30,
+                         params={"key": YT_KEY, "part": "contentDetails", "id": ",".join(v for _, v in fresh[:50])}).json()
+        dur = {it["id"]: _iso_sec(it["contentDetails"].get("duration")) for it in r.get("items", [])}
+    except Exception as e:
+        print("ESPNFC davomiylik xato:", e)
+        return
+    sent_n = 0
+    for title, vid in fresh:
+        if sent_n >= ESPNFC_PER_RUN:
+            break
+        if dur.get(vid, 10**9) > ESPNFC_MAX_SEC:
+            seen.append(vid)
+            continue
+        key = "y" + hashlib.md5(vid.encode()).hexdigest()[:10]
+        url = f"https://youtu.be/{vid}"
+        t = f"🎬 <b>{html.escape(tarjima(title), quote=False)}</b>\n\n{_channel_footer()}"
+        r = send_news(ADMIN_ID, t, url,
+                      reply_markup={"inline_keyboard": [[{"text": "✅ Kanalga", "callback_data": f"pub:{key}"},
+                                                         {"text": "❌ Kerak emas", "callback_data": f"skip:{key}"}]]})
+        s["offered"][key] = {"text": t, "image": url, "news": True, "wm": False}
+        seen.append(vid)
+        sent_n += 1
+    s["espnfc_seen"] = seen[-300:]
+
 def offer_news(s):
     _offer(s, FEEDS, "news_init", NEWS_PER_RUN, foreign=False)
     if FOREIGN_ENABLED:
         _offer(s, FOREIGN_FEEDS, "foreign_init", FOREIGN_PER_RUN, foreign=True)
+    offer_espnfc(s)
     if ESPN_ENABLED:
         s.setdefault("espn_init", True)  # birinchi marta eski yangiliklarni "eslab qolish" emas — bugungilari darrov keladi
         _offer(s, ESPN_FEEDS, "espn_init", ESPN_PER_RUN, foreign=True)
