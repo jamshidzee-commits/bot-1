@@ -563,6 +563,9 @@ FOREIGN_FEEDS = {
     "The Guardian": "https://www.theguardian.com/football/rss",
     "ESPN": "https://www.espn.com/espn/rss/soccer/news",
 }
+ESPN_FEEDS = {"ESPN": "https://www.espn.com/espn/rss/soccer/news"}
+ESPN_ENABLED = True   # ESPN futbol yangiliklari: tarjima qilinib, senga tugma bilan keladi
+ESPN_PER_RUN = 2
 FOREIGN_ENABLED = False  # зарубежные новости ОТКЛЮЧЕНЫ (плохой перевод, ссылки на чужие сайты). True — включить обратно
 FOREIGN_PER_RUN = 2
 # Трансферные новости (англ. сайты → перевод на узбекский, фото из новости, тебе в личку с кнопкой «Kanalga»)
@@ -626,7 +629,7 @@ def read_feed(name, url):
     return items
 
 def is_football(n):
-    if n["source"] == "sports.uz" or n["source"] in FOREIGN_FEEDS:
+    if n["source"] == "sports.uz" or n["source"] in FOREIGN_FEEDS or n["source"] in ESPN_FEEDS:
         return True
     text_ = (n["title"] + " " + n["desc"]).lower()
     # so'z boshidan mos kelsin (ichida "gol"/"real"/"liga" bo'lgan begona so'zlar o'tib ketmasin: siyosat va h.k.)
@@ -884,6 +887,9 @@ def offer_news(s):
     _offer(s, FEEDS, "news_init", NEWS_PER_RUN, foreign=False)
     if FOREIGN_ENABLED:
         _offer(s, FOREIGN_FEEDS, "foreign_init", FOREIGN_PER_RUN, foreign=True)
+    if ESPN_ENABLED:
+        s.setdefault("espn_init", True)  # birinchi marta eski yangiliklarni "eslab qolish" emas — bugungilari darrov keladi
+        _offer(s, ESPN_FEEDS, "espn_init", ESPN_PER_RUN, foreign=True)
     offer_tg(s)
     if TRANSFERS_ENABLED:
         _offer(s, FOREIGN_FEEDS, "transfer_init", TRANSFER_PER_RUN, foreign=True, flt=is_transfer)
