@@ -142,6 +142,7 @@ def fetch_table(code, team=None):
                          "logo": logos[0].get("href"), "p": int(st.get("gamesPlayed") or 0),
                          "w": int(st.get("wins") or 0), "d": int(st.get("ties") or 0), "l": int(st.get("losses") or 0),
                          "gd": int(st.get("pointDifferential") or 0), "pts": int(st.get("points") or 0),
+                         "gf": int(st.get("pointsFor") or 0), "ga": int(st.get("pointsAgainst") or 0),
                          "color": note.get("color"), "zone": note.get("description", "")})
         except (TypeError, ValueError):
             continue

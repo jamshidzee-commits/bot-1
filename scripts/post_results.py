@@ -1433,6 +1433,67 @@ def vs_score(code, m):
     return (2 if code == "uefa.champions" else 0) + tops
 
 
+# ---------- PROGNOZ (o'zimiz hisoblagan statistik model) ----------
+FORECAST_PER_DAY = 2   # kuniga eng qiziq 1-2 o'yin uchun prognoz
+_tables_cache = {}
+
+
+def _norm_team(n):
+    return re.sub(r"[^a-z0-9]", "", (n or "").lower().replace("fc", "").replace("cf", ""))
+
+
+def _team_row(rows, name):
+    n = _norm_team(name)
+    for r in rows:
+        k = _norm_team(r["name"])
+        if k == n or (len(n) > 4 and (n in k or k in n)):
+            return r
+    return None
+
+
+def forecast(code, m):
+    """Poisson modeli: jadvaldagi gol urish/o'tkazish ko'rsatkichlaridan. Qaytaradi dict yoki None."""
+    import math
+    try:
+        import standings as st_
+        rows = _tables_cache.get(code)
+        if rows is None:
+            rows = _tables_cache[code] = st_.fetch_table(code)
+        h, a = _team_row(rows, m["home"]), _team_row(rows, m["away"])
+        if not h or not a or h["p"] < 5 or a["p"] < 5:
+            return None
+        tot_p = sum(r["p"] for r in rows) or 1
+        avg = max(0.8, sum(r["gf"] for r in rows) / tot_p)          # bitta jamoa o'rtacha golli (o'yinga)
+        att = lambda r: (r["gf"] / r["p"]) / avg
+        dfn = lambda r: (r["ga"] / r["p"]) / avg
+        lh = min(4.0, max(0.3, avg * 1.12 * att(h) * dfn(a)))
+        la = min(4.0, max(0.3, avg * 0.92 * att(a) * dfn(h)))
+        pm = lambda lam, k: math.exp(-lam) * lam ** k / math.factorial(k)
+        pw = pd = pl = over = 0.0
+        best, bp = (1, 1), 0.0
+        for i in range(9):
+            for j in range(9):
+                pr = pm(lh, i) * pm(la, j)
+                if i > j: pw += pr
+                elif i == j: pd += pr
+                else: pl += pr
+                if i + j >= 3: over += pr
+                if pr > bp: best, bp = (i, j), pr
+        z = pw + pd + pl
+        return {"w": round(100 * pw / z), "d": round(100 * pd / z), "l": round(100 * pl / z),
+                "score": best, "xgh": lh, "xga": la, "over": round(100 * over / z)}
+    except Exception as e:
+        print("FORECAST ERROR", e)
+        return None
+
+
+def forecast_text(f, m):
+    return (f"\n\n📊 <b>Prognoz</b> (statistik model):\n"
+            f"{m['home']} {f['w']}% · Durang {f['d']}% · {m['away']} {f['l']}%\n"
+            f"🎯 Eng ehtimoliy hisob: {f['score'][0]}:{f['score'][1]} · 3+ gol: {f['over']}%\n"
+            f"<i>Bu taxmin, kafolat emas.</i>")
+
+
 def post_vs(now, sent):
     """Kunning eng muhim o'yinlari (katta klublar, Chempionlar ligasi): rasm + ovoz berish. Har bir top-5 chempionatdan ko'pi bilan VS_PER_LEAGUE ta."""
     # 19:00 dan keyin (tungi 06:00 gacha) — "futbol kuni" oynasi: hozirdan keyingi 06:00 gacha bo'lgan o'yinlar
@@ -1466,11 +1527,16 @@ def post_vs(now, sent):
         picked.append((sc, label, code, m))
     picked.sort(key=lambda x: x[3]["dt"])
     print("VS CANDIDATES:", len(cands), "PICKED:", len(picked))
+    fc_ids = {m["id"] for sc, label, code, m in sorted(picked, key=lambda x: (-x[0], x[3]["dt"]))[:FORECAST_PER_DAY]}
     for sc, label, code, m in picked:
         key = f"vs-{fday}-{m['id']}"
         if key in sent and not TEST_MODE:
             continue
-        cap = f"⚔️ <b>{m['home']} — {m['away']}</b>\n🕐 {m['dt']:%H:%M} (Toshkent) · {league_title(label)}\n\nKimni qo'llab-quvvatlaysiz? Ovoz bering 👇"
+        cap = f"⚔️ <b>{m['home']} — {m['away']}</b>\n🕐 {m['dt']:%H:%M} (Toshkent) · {league_title(label)}"
+        f_ = forecast(CUP_BASE.get(code, code), m) if m["id"] in fc_ids else None
+        if f_:
+            cap += forecast_text(f_, m)
+        cap += "\n\nKimni qo'llab-quvvatlaysiz? Ovoz bering 👇"
         ids = send_photo(make_vs_card(label, m), cap)
         if ids:
             q = "Kimni qo'llab-quvvatlaysiz?"
