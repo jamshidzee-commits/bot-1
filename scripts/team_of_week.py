@@ -26,17 +26,26 @@ def _group(abbr):
 
 
 def _score(grp, st, started, won, clean, conceded):
+    """Ball: ESPN bergan HAMMA harakatlar — gol, assist, zarba, aniqlik, seyv, faul, ofsayd, kartochka, natija."""
     g = lambda k: float(st.get(k) or 0)
     s = 5.0 + (0.3 if started else 0.0)
-    s += g("totalGoals") * 1.6 + g("goalAssists") * 1.0 + g("shotsOnTarget") * 0.25
+    shots, sot = g("totalShots"), g("shotsOnTarget")
+    s += g("totalGoals") * 1.6 + g("goalAssists") * 1.0
+    s += sot * 0.25 + max(0.0, shots - sot) * 0.05          # zarbalar (o'z darvozasiga yo'nalgani muhimroq)
+    s += g("foulsSuffered") * 0.08 - g("foulsCommitted") * 0.08 - g("offsides") * 0.05
     s -= g("ownGoals") * 1.5 + g("redCards") * 2.0 + g("yellowCards") * 0.3
     if grp == "G":
+        faced = g("shotsFaced")
         s += g("saves") * 0.35 - g("goalsConceded") * 0.4 + (1.5 if clean else 0)
+        if faced >= 3:
+            s += (g("saves") / faced - 0.6) * 1.0           # seyvlar foizi
     elif grp == "D":
         s += (1.0 if clean else 0) - 0.15 * conceded
+    elif grp == "M" and clean:
+        s += 0.3
     if won:
         s += 0.4
-    return round(min(10.0, s), 1)
+    return round(max(0.0, min(10.0, s)), 1)
 
 
 def round_players(code, now, days=4):
@@ -72,7 +81,12 @@ def round_players(code, now, days=4):
                     if not started and not (st.get("subIns") or 0):
                         continue
                     a = p.get("athlete") or {}
-                    grp = _group((p.get("position") or {}).get("abbreviation"))
+                    pos = (p.get("position") or {}).get("abbreviation")
+                    grp = _group(pos)
+                    if (pos or "").upper() == "SUB":          # o'rinbosar: o'rni noma'lum — faqat gol/assist bo'lsa hujumchi
+                        if not (st.get("totalGoals") or st.get("goalAssists")):
+                            continue
+                        grp = "F"
                     out.append({"name": a.get("shortName") or a.get("displayName") or "?", "group": grp,
                                 "team": tm.get("displayName") or "", "logo": f"https://a.espncdn.com/i/teamlogos/soccer/500/{tid}.png",
                                 "score": _score(grp, st, started, won, clean, conceded),
