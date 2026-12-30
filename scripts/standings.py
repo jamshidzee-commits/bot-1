@@ -435,9 +435,29 @@ def post_leaders(code, now):
                + (f'\n\n👉 <a href="{html.escape(link)}">FUTBOL OLAMI</a> 👈' if link else "\n\n<b>FUTBOL OLAMI</b>"))
         if TEST_MODE:
             return False
-        return bool(send_photo(make_leaders_image(code, sc, asst, now), cap))
+        ok = bool(send_photo(make_leaders_image(code, sc, asst, now), cap))
+        if ok and code in ("eng.1", "esp.1", "ita.1", "ger.1", "fra.1"):
+            post_totw(code, now)
+        return ok
     except Exception as e:
         print("LEADERS POST ERROR", code, e)
+        return False
+
+
+def post_totw(code, now):
+    """Tur terma jamoasi (4-3-3, o'zimiz hisoblagan ball) — bombardirlar ro'yxatidan keyin."""
+    try:
+        import team_of_week
+        img, xi = team_of_week.build(code, now)
+        if not img:
+            print("TOTW EMPTY", code)
+            return False
+        link, _ = channel_info()
+        cap = (f"⭐ <b>{html.escape(league_title(TITLES[code]), quote=False)}</b>\nTur terma jamoasi"
+               + (f'\n\n👉 <a href="{html.escape(link)}">FUTBOL OLAMI</a> 👈' if link else "\n\n<b>FUTBOL OLAMI</b>"))
+        return bool(send_photo(img, cap))
+    except Exception as e:
+        print("TOTW POST ERROR", code, e)
         return False
 
 
